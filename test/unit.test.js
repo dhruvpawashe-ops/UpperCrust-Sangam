@@ -1,0 +1,46 @@
+'use strict';
+// Pure-logic tests (no database needed).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const matcher = require('../src/modules/imports/matcher');
+const diff = require('../src/modules/imports/diff');
+const { CONDITION_RULES } = require('../src/modules/opportunities/rules');
+const { parseDMY } = require('../src/lib/dates');
+
+test('dates: dd-mm-yyyy parsing rejects impossible dates', () => {
+  assert.equal(parseDMY('02-12-2026'), '2026-12-02');
+  assert.equal(parseDMY('31-02-2026'), null);
+  assert.equal(parseDMY('-'), null);
+});
+
+test('matcher: same-name investors keep their identity even when listed in swapped order', () => {
+  const existing = [
+    { id: 'A', base_key: 'k', ident_key: 'k', rm_code: 'rm', nj_start_date: '2017-11-28', net_investment: 5_775_658, mf_aum: 10_290_470 },
+    { id: 'B', base_key: 'k', ident_key: 'k#2', rm_code: 'rm', nj_start_date: '2017-11-24', net_investment: 452_985, mf_aum: 934_954 },
+  ];
+  const rows = [
+    { base_key: 'k', rm_key: 'rm', nj_age_years: 9.04, net_investment: 455_000, mf_aum: 940_000 },
+    { base_key: 'k', rm_key: 'rm', nj_age_years: 9.03, net_investment: 5_790_000, mf_aum: 10_100_000 },
+  ];
+  const m = matcher.match(rows, existing, '2026-12-16', new Set(['k', 'k#2']));
+  assert.equal(m[0].investorId, 'B');
+  assert.equal(m[1].investorId, 'A');
+});
+
+test('matcher: genuinely new duplicate gets a fresh ident key', () => {
+  const m = matcher.match([{ base_key: 'x', rm_key: 'r', nj_age_years: 1 }, { base_key: 'x', rm_key: 'r', nj_age_years: 2 }],
+    [], '2026-12-02', new Set());
+  assert.deepEqual(m.map((x) => x.identKey).sort(), ['x', 'x#2']);
+});
+
+test('diff: SIP stop and redemption are detected', () => {
+  const ev = diff.events({ in_latest_feed: true, rm_code: 'r', live_sip: 10000, net_investment: 900000, mf_aum: 1e6 },
+    { rm_key: 'r', live_sip: 0, net_investment: 500000, mf_aum: 6e5 }, 'id');
+  assert.deepEqual(ev.map((e) => e.event_type).sort(), ['redemption', 'sip_stopped']);
+});
+
+test('rules: AUM without SIP is a SIP opportunity', () => {
+  const r = CONDITION_RULES.find((x) => x.type === 'NO_SIP');
+  assert.equal(r.test({ mf_aum: 5_00_000, live_sip: 0 }, { asOn: '2026-12-02' }), true);
+  assert.equal(r.test({ mf_aum: 5_00_000, live_sip: 1000 }, { asOn: '2026-12-02' }), false);
+});
