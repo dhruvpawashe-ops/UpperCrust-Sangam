@@ -21,7 +21,7 @@ export default function Household() {
       <div className="cards c4">
         <KPICard label="Family AUM" value={fc(tot('total_aum'))} variant="gold" />
         <KPICard label="Family SIP" value={fc(tot('live_sip'))} variant="grn" />
-        <KPICard label="Goal gap" value={fc(tot('lumpsum_gap'))} variant="amb" />
+        <KPICard label="Unrealised gain" value={fc(tot('gain'))} variant="amb" />
         <KPICard label="Members" value={num(m.length)} sub={[...new Set(m.map((x) => x.rm_name || 'House'))].join(', ')} />
       </div>
       <div className="g12">
@@ -34,7 +34,7 @@ export default function Household() {
             { key: 'total_aum', label: 'AUM', align: 'r', sort: true, render: (r) => fc(r.total_aum) },
             { key: 'live_sip', label: 'SIP', align: 'r', sort: true, render: (r) => fc(r.live_sip) },
             { key: 'xirr', label: 'XIRR', align: 'r', render: (r) => pct(r.xirr, 1) },
-            { key: 'lumpsum_gap', label: 'Goal gap', align: 'r', render: (r) => fc(r.lumpsum_gap) },
+            { key: 'gain', label: 'Gain', align: 'r', render: (r) => fc(r.gain) },
           ]} />
       </div>
     </AppShell>

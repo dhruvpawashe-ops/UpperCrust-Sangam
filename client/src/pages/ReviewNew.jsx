@@ -120,7 +120,7 @@ export default function ReviewNew() {
             <div className="panel-t">{i.name} <Tier t={i.tier} /></div>
             <dl className="kv" style={{ marginTop: 8 }}>
               <dt>AUM</dt><dd>{fc(i.total_aum)}</dd><dt>Live SIP</dt><dd>{fc(i.live_sip)}</dd><dt>XIRR</dt><dd>{i.xirr ?? '—'}%</dd>
-              <dt>Goal gap</dt><dd>{fc(i.lumpsum_gap)}</dd><dt>Risk profile</dt><dd>{label(i.risk_profile) || '—'}</dd>
+              <dt>Unrealised gain</dt><dd>{fc(i.mf_aum - i.total_investment)}</dd><dt>Risk profile</dt><dd>{label(i.risk_profile) || '—'}</dd>
             </dl>
             {inv.reviews[0] && (<><div className="sec-sub" style={{ marginTop: 12 }}>Last review · {fdate(inv.reviews[0].meeting_date)} · {inv.reviews[0].rm_name}</div>
               <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{inv.reviews[0].answers?.discussion}</div>

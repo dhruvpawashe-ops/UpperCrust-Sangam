@@ -8,7 +8,7 @@ import Logo from '../components/layout/Logo';
 const POINTS = [
   [PhoneCall, 'Know exactly who to call today, and why'],
   [CalendarCheck, 'Meet every client, every quarter — on record'],
-  [LifeBuoy, 'Service requests to operations, on time'],
+  [LifeBuoy, 'Tickets to operations and colleagues, on time'],
 ];
 
 function Rivers() {
@@ -51,7 +51,7 @@ export default function Login() {
       <div className="lg-card">
         <div className="lg-left">
           <Rivers />
-          <div className="lg-brand"><Logo size={46} /><div className="w">Sangam<small>UPPERCRUST WEALTH</small></div></div>
+          <div className="lg-brand"><img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" style={{ width: 220 }} /></div>
           <div>
             <div className="lg-head">Where every client relationship <em>comes together.</em></div>
             <ul className="lg-points">{POINTS.map(([Icon, t]) => <li key={t}><Icon />{t}</li>)}</ul>
@@ -60,6 +60,7 @@ export default function Login() {
         </div>
         <div className="lg-right">
           <form className="lg-form" onSubmit={submit} noValidate>
+            <div className="lg-app"><Logo size={34} /><span>Sangam</span></div>
             <div className="lg-welcome">{setPw ? 'Set your password' : 'Sign in'}</div>
             <div className="lg-hint">{setPw ? 'Choose a password only you know — at least 10 characters with letters and numbers.' : 'Use the username your admin gave you.'}</div>
             {err && <div className="lg-err" role="alert"><AlertCircle size={16} />{err}</div>}

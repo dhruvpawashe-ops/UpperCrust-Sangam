@@ -43,7 +43,7 @@ export default function InvestorDetail() {
         <KPICard label="Live SIP" value={fc(i.live_sip)} sub={`Top-up ${fc(i.topup_sip)} · ELSS ${fc(i.elss_sip)}`} variant="grn" />
         <KPICard label="XIRR" value={pct(i.xirr, 1)} sub={`as of ${fdate(i.xirr_as_on)}`} variant={i.xirr !== null && i.xirr < 8 ? 'red' : ''} />
         <KPICard label="Invested" value={fc(i.net_investment)} sub={`Net sales FY ${fc(i.net_sales_fy)}`} />
-        <KPICard label="Goal gap" value={fc(i.lumpsum_gap)} sub={`SIP gap ${fc(i.sip_gap)} · ${num(i.needs_with_gap)} goals`} variant="amb" />
+        <KPICard label="Unrealised gain" value={fc(i.mf_aum - i.total_investment)} sub={`on ${fc(i.total_investment)} invested · NJ goal gap ${fc(i.lumpsum_gap)}`} variant="amb" />
       </div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <Tier t={i.tier} />
@@ -51,7 +51,7 @@ export default function InvestorDetail() {
         <span className="small muted">Last contact {ago(i.last_contacted_at)} · last review {i.last_review_at ? fdate(i.last_review_at) : 'never'}</span>
         <span style={{ marginLeft: 'auto' }} />
         <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'task' })}><ListChecks />New task</button>
-        {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'ticket' })}><LifeBuoy />Service request</button>}
+        {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'ticket' })}><LifeBuoy />Raise ticket</button>}
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['actions', `Actions · ${open.length}`], ['interactions', `Interactions · ${data.activities.length}`],
         ['reviews', `Reviews · ${data.reviews.length}`], ['service', `Tasks & requests · ${data.tasks.length + data.tickets.length}`], ['profile', 'Profile']]} />
@@ -129,7 +129,7 @@ export default function InvestorDetail() {
           <div className="g2">
             <DataTable title="Tasks" rows={data.tasks} empty="No tasks."
               cols={[{ key: 'title', label: 'Task' }, { key: 'assignee', label: 'Owner' }, { key: 'status', label: 'Status', render: (t) => <Status s={t.status} /> }, { key: 'due_at', label: 'Due', render: (t) => fdate(t.due_at) }]} />
-            <DataTable title="Service requests" rows={data.tickets} onRowClick={(t) => nav(`/requests/${t.id}`)} empty="No service requests."
+            <DataTable title="Tickets" rows={data.tickets} onRowClick={(t) => nav(`/requests/${t.id}`)} empty="No tickets."
               cols={[{ key: 'number', label: '#' }, { key: 'subject', label: 'Request', render: (t) => <><div>{t.subject}</div><div className="small muted">{t.category}</div></> }, { key: 'status', label: 'Status', render: (t) => <Status s={t.status} /> }]} />
           </div>
         )}

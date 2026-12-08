@@ -26,7 +26,7 @@ export default function Tasks() {
   const byA = Object.values(rows.reduce((m, t) => { const k = t.assigned_to; m[k] = m[k] || { id: k, name: t.assignee, open: 0, overdue: 0 }; m[k].open += 1; if (t.overdue) m[k].overdue += 1; return m; }, {}));
 
   return (
-    <AppShell title="Tasks" subtitle="Follow-ups from calls, reviews and service requests"
+    <AppShell title="Tasks" subtitle="Follow-ups from calls, reviews and tickets"
       actions={<button className="btn btn-gold btn-sm" onClick={() => setModal(true)}>+ New task</button>}>
       <div className="toolbar">
         <Seg options={[['mine', 'Mine'], ['delegated', 'I assigned'], ...(isManager() ? [['all', 'Team']] : [])]} value={f.view} onChange={(v) => set({ view: v, assigneeId: undefined })} />

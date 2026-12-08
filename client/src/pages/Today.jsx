@@ -1,6 +1,6 @@
 // Home for RMs: my book at a glance, what needs me, who to call first, what changed, and my quarter.
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, CalendarCheck, CalendarClock, ListChecks, PhoneCall, Repeat, Trophy, TrendingDown, UserX } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronsUp, Gem, Ticket, CalendarCheck, CalendarClock, ListChecks, PhoneCall, Repeat, Trophy, TrendingDown, UserX } from 'lucide-react';
 import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
@@ -30,9 +30,11 @@ function SalesHome({ title }) {
   const { data } = useApi(() => Promise.all([
     api.get('/api/analytics/overview'), api.get('/api/opportunities', { pageSize: 6 }), api.get('/api/tasks', { view: 'mine' }),
     api.get('/api/analytics/changes'), api.get('/api/reviews/coverage'), api.get('/api/contests'),
+    api.get('/api/insights/book'), api.get('/api/tickets/summary'), api.get('/api/insights/lists'),
   ]), []);
   if (!data) return <AppShell title={title}><Spinner /></AppShell>;
-  const [ov, opps, tasks, changes, cov, contests] = data;
+  const [ov, opps, tasks, changes, cov, contests, ins, tix, lists] = data;
+  const fy = ins.batch?.salesFy?.label || 'report FY';
   const b = ov.book;
   const tiers = TIER_ORDER.map((t) => ov.tiers.find((x) => x.tier === t) || { tier: t, n: 0, aum: 0 });
   const mineCov = cov.byRm.find((r) => r.id === user.id);
@@ -48,12 +50,15 @@ function SalesHome({ title }) {
         parts={tiers.filter((t) => t.aum > 0).map((t) => ({ key: t.tier, label: label(t.tier), value: Number(t.aum), color: TIER_COLORS[t.tier] }))}
         onPart={(p) => nav(`/clients?tier=${p.key}`)}>
         <KPICard label="Live SIP" value={fc(b.live_sip)} sub={`${num(b.sip_investors)} clients with SIP`} variant="grn" onClick={() => nav('/clients?segment=sip')} />
-        <KPICard label="Net sales this FY" value={fc(b.net_sales_fy)} sub={`SIP ${fc(b.net_sip_sales_fy)}`} />
-        <KPICard label="Unfunded goals" value={fc(b.lumpsum_gap)} sub="Money clients still need to invest" variant="amb" onClick={() => nav('/clients?segment=gap')} />
+        <KPICard label="SIPs started this FY" value={num(ins.totals?.sips_started_fy)} sub={`${num(ins.totals?.new_clients_fy)} new clients this FY`} onClick={() => nav('/growth')} />
+        <KPICard label={`Net sales ${fy}`} value={fc(ins.totals?.fy_net_sales)} sub="as per the NJ report" variant="amb" onClick={() => nav('/growth')} />
         <KPICard label="Not called in 90 days" value={num(b.not_contacted_90)} sub="Clients going quiet" variant="red" onClick={() => nav('/clients?segment=not_contacted_90')} />
       </Hero>
 
       <Insights items={[
+        tix.for_me > 0 && { icon: Ticket, tone: tix.for_me_late ? 'red' : '', title: `${num(tix.for_me)} ${tix.for_me === 1 ? "ticket" : "tickets"} waiting for you`, sub: tix.for_me_late ? `${num(tix.for_me_late)} past their deadline` : 'Open your tickets', onClick: () => nav('/requests') },
+        lists.stepup?.n > 0 && { icon: ChevronsUp, tone: 'grn', title: `${num(lists.stepup.n)} SIP anniversaries this month`, sub: `Ask for a step-up — up to +${fc(lists.stepup.value)}/month`, onClick: () => nav('/growth?tab=lists&list=stepup') },
+        lists.pms?.n > 0 && { icon: Gem, title: `${num(lists.pms.n)} clients ready for PMS`, sub: `${fc(lists.pms.value)} in mutual funds, no PMS yet`, onClick: () => nav('/growth?tab=lists&list=pms') },
         opps.overdue > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(opps.overdue)} suggested calls are overdue`, sub: 'Open your To-do and start from the top', onClick: () => nav('/todo?overdue=true') },
         toMeet > 0 && { icon: CalendarClock, title: `${num(toMeet)} clients still to meet this quarter`, sub: `${cov.daysLeft} days left in ${cov.quarter.code}`, onClick: () => nav('/reviews') },
         stopped > 0 && { icon: TrendingDown, tone: 'red', title: `${num(stopped)} SIPs stopped or reduced`, sub: 'Seen in the latest NJ report — call to win them back', onClick: () => nav('/todo?kind=alert') },

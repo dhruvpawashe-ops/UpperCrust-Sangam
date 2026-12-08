@@ -28,7 +28,6 @@ export default function Scorecard() {
     { key: 'aum', label: 'AUM', align: 'r', sort: true, render: (r) => fc(r.aum) },
     { key: 'sip', label: 'SIP', align: 'r', sort: true, render: (r) => fc(r.sip) },
     { key: 'net_sales_fy', label: 'Net sales FY', align: 'r', sort: true, render: (r) => <span className={r.net_sales_fy < 0 ? 'neg' : ''}>{fc(r.net_sales_fy)}</span> },
-    { key: 'gap', label: 'Goal gap', align: 'r', sort: true, render: (r) => fc(r.gap) },
     { key: 'key_clients', label: 'Key clients', align: 'r', sort: true, render: (r) => `${num(r.key_reviewed)}/${num(r.key_clients)}` },
   ];
   const discCols = [

@@ -10,20 +10,20 @@ import { useApi } from '../lib/useApi';
 import { dueIn, fc, fdt, label } from '../lib/formatters';
 import { TICKET_ACTIVE, TICKET_FLOW } from '../lib/labels';
 
-const VERB = { in_progress: 'Start work', pending_client: 'Waiting on client', pending_amc: 'Waiting on AMC', resolved: 'Resolve', closed: 'Close', cancelled: 'Cancel request' };
+const VERB = { in_progress: 'Start work', pending_client: 'Waiting on client', pending_amc: 'Waiting on someone else', resolved: 'Resolve', closed: 'Close', cancelled: 'Cancel ticket' };
 
 export default function TicketDetail() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { can, directory } = useAuth();
+  const { user, can, directory } = useAuth();
   const { data, reload } = useApi(() => api.get(`/api/tickets/${id}`), [id]);
   const [note, setNote] = useState('');
   const [comment, setComment] = useState('');
   const [internal, setInternal] = useState(false);
-  if (!data) return <AppShell title="Service request"><Spinner /></AppShell>;
+  if (!data) return <AppShell title="Ticket"><Spinner /></AppShell>;
   const t = data.ticket;
-  const ops = directory.filter((u) => ['ops_manager', 'ops_executive'].includes(u.role));
-  const work = can('tickets.work');
+  const mineToWork = t.assigned_to === user.id;
+  const work = mineToWork || can('tickets.assign');
   const next = (TICKET_FLOW[t.status] || []).filter((s) => work || ['cancelled', 'closed'].includes(s) || (s === 'in_progress' && t.status === 'resolved'));
   const go = async (status) => {
     if (status === 'resolved' && note.trim().length < 3) return toast.error('Add a resolution note for the RM');
@@ -63,7 +63,7 @@ export default function TicketDetail() {
                 <div key={c.id} className={`comment${c.is_internal ? ' internal' : ''}`}><div className="small muted">{c.author} · {fdt(c.created_at)}{c.is_internal ? ' · ops only' : ''}</div><div style={{ whiteSpace: 'pre-wrap' }}>{c.body}</div></div>))}</div>
             <textarea placeholder="Write a message…" value={comment} onChange={(e) => setComment(e.target.value)} />
             <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
-              {work && <label className="chk"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal (ops only)</label>}
+              {can('tickets.work') && <label className="chk"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal (ops only)</label>}
               <button className="btn btn-gold btn-sm" style={{ marginLeft: 'auto' }} onClick={post}>Send</button>
             </div>
           </div>
@@ -73,8 +73,9 @@ export default function TicketDetail() {
             <div className="panel-t">Details</div>
             <dl className="kv" style={{ marginTop: 8 }}>
               <dt>Client</dt><dd>{t.investor ? <span className="link" onClick={() => nav(`/clients/${t.investor_id}`)}>{t.investor}</span> : '—'}</dd>
-              <dt>RM</dt><dd>{t.rm_name || '—'}</dd>
-              <dt>Assigned to</dt><dd>{can('tickets.assign') ? <Select value={t.assigned_to} onChange={assign} blank="Unassigned" options={ops.map((u) => [u.id, u.full_name])} /> : t.assignee || 'Unassigned'}</dd>
+              <dt>Client's RM</dt><dd>{t.rm_name || '—'}</dd>
+              <dt>With</dt><dd>{work && TICKET_ACTIVE.includes(t.status) ? <Select value={t.assigned_to} onChange={assign} blank="Unassigned" options={directory.map((u) => [u.id, u.full_name])} /> : t.assignee || 'Unassigned'}</dd>
+              <dt>Raised by</dt><dd>{t.raised_by_name}</dd>
               <dt>Due</dt><dd>{fdt(t.due_at)}</dd>
               {t.amount && <><dt>Amount</dt><dd>{fc(t.amount)}</dd></>}
               {t.amc && <><dt>AMC</dt><dd>{t.amc}</dd></>}{t.folio && <><dt>Folio</dt><dd>{t.folio}</dd></>}{t.scheme && <><dt>Scheme</dt><dd>{t.scheme}</dd></>}

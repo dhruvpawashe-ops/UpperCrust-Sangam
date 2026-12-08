@@ -18,7 +18,7 @@ export default function Operations() {
   const AGE = ['< 1 day', '1–3 days', '3–7 days', '> 7 days'];
   const aging = AGE.map((b) => data.aging.find((a) => a.bucket === b)?.n || 0);
   return (
-    <AppShell title="Operations" subtitle="Service desk health — last 30 days for SLA, 90 days for request mix">
+    <AppShell title="Operations" subtitle="Ticket health — last 30 days for SLA, 90 days for ticket mix">
       <div className="cards">
         <KPICard label="SLA met" value={s.compliance === null ? '—' : `${s.compliance}%`} sub={`${num(s.within_sla)} of ${num(s.resolved)} resolved`} variant={s.compliance !== null && s.compliance < 85 ? 'red' : 'grn'} />
         <KPICard label="First response" value={s.avg_first_response_h === null ? '—' : `${s.avg_first_response_h} h`} sub="Average" />

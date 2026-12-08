@@ -1,4 +1,4 @@
-// Service desk: every service request with SLA clocks. Charts filter the queue.
+// Tickets: work the ones sent to you, follow the ones you raised. Every ticket has an owner and an SLA.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
@@ -6,7 +6,8 @@ import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import DataTable from '../components/ui/DataTable';
 import { ChartCard, BarChart, DonutChart, PALETTE } from '../components/ui/Charts';
-import { Pri, Seg, Select, Status } from '../components/ui/bits';
+import { Inbox, Layers, Send } from 'lucide-react';
+import { Pri, Seg, Select, Status, Tabs } from '../components/ui/bits';
 import TicketModal from '../components/domain/TicketModal';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -18,10 +19,11 @@ import { TICKET_ACTIVE } from '../lib/labels';
 export default function Tickets() {
   const nav = useNavigate();
   const { can } = useAuth();
-  const [f, set] = useFilters({ view: 'active' });
+  const [f, set] = useFilters({ view: 'active', box: 'mine' });
   const [q, setQ] = useState('');
   const [modal, setModal] = useState(false);
-  const { data, reload } = useApi(() => api.get('/api/tickets', f), [JSON.stringify(f)]);
+  const query = { ...f, box: undefined, mine: f.box === 'mine' || undefined, raisedByMe: f.box === 'raised' || undefined };
+  const { data, reload } = useApi(() => api.get('/api/tickets', query), [JSON.stringify(f)]);
   const cats = useApi(() => api.get('/api/tickets/categories'), []);
   const all = data || [];
   const rows = q ? all.filter((t) => `${t.number} ${t.subject} ${t.investor || ''}`.toLowerCase().includes(q.toLowerCase())) : all;
@@ -30,14 +32,14 @@ export default function Tickets() {
   const breached = all.filter((t) => t.sla_breached || t.overdue).length;
 
   return (
-    <AppShell title="Service desk" subtitle="Requests from RMs to operations, tracked against SLA"
-      actions={can('tickets.raise') && <button className="btn btn-gold btn-sm" onClick={() => setModal(true)}>+ Raise request</button>}>
-      <div className="toolbar">
+    <AppShell title="Tickets" subtitle="Raise a ticket to operations or any colleague"
+      actions={can('tickets.raise') && <button className="btn btn-gold btn-sm" onClick={() => setModal(true)}>+ Raise ticket</button>}>
+      <Tabs sub value={f.box} onChange={(v) => set({ box: v })} tabs={[['mine', 'For me', Inbox], ['raised', 'Raised by me', Send], ['all', 'Everything I can see', Layers]]} />
+      <div className="toolbar" style={{ marginTop: 12 }}>
         <Seg options={[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']]} value={f.view} onChange={(v) => set({ view: v, status: undefined })} />
-        <Seg options={[['', 'Everyone'], ['mine', 'Assigned to me'], ['raised', 'Raised by me']]} value={f.mine ? 'mine' : f.raisedByMe ? 'raised' : ''}
-          onChange={(v) => set({ mine: v === 'mine' ? 'true' : undefined, raisedByMe: v === 'raised' ? 'true' : undefined })} />
-        <Select value={f.categoryId} onChange={(v) => set({ categoryId: v })} blank="All request types" options={(cats.data || []).map((c) => [String(c.id), c.name])} />
-        <input type="search" placeholder="Search SR number, subject, client…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 260 }} />
+
+        <Select value={f.categoryId} onChange={(v) => set({ categoryId: v })} blank="All types" options={(cats.data || []).map((c) => [String(c.id), c.name])} />
+        <input type="search" placeholder="Search number, subject, client…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 260 }} />
         {f.status && <span className="tag want">{label(f.status)} <span className="link" onClick={() => set({ status: undefined })}>✕</span></span>}
       </div>
       {!data ? <Spinner /> : (<>
@@ -52,17 +54,17 @@ export default function Tickets() {
             <ChartCard title="By status · click to filter" height={200}>
               <DonutChart labels={byStatus.map(([s]) => label(s))} values={byStatus.map(([, n]) => n)} format={num} onPick={(i) => set({ status: byStatus[i][0] })} />
             </ChartCard>
-            <ChartCard title="By request type · click to filter" height={200}>
+            <ChartCard title="By type · click to filter" height={200}>
               <BarChart horizontal labels={byCat.map(([c]) => c)} values={byCat.map(([, n]) => n)} format={num} colors={byCat.map((_, i) => PALETTE[i % PALETTE.length])}
                 onPick={(i) => { const c = (cats.data || []).find((x) => x.name === byCat[i][0]); if (c) set({ categoryId: String(c.id) }); }} />
             </ChartCard>
           </div>
         )}
-        <DataTable rows={rows} onRowClick={(t) => nav(`/requests/${t.id}`)} empty="No service requests here."
+        <DataTable rows={rows} onRowClick={(t) => nav(`/requests/${t.id}`)} empty={f.box === 'mine' ? 'Nothing waiting for you.' : 'No tickets here.'}
           cols={[
             { key: 'number', label: '#', sort: true, render: (t) => <b>{t.number}</b> },
             { key: 'subject', label: 'Request', render: (t) => <><div>{t.subject}</div><div className="small muted">{t.category}</div></> },
-            { key: 'investor', label: 'Client', render: (t) => <>{t.investor || '—'}<div className="small muted">{t.rm_name}</div></> },
+            { key: 'raised_by_name', label: 'From', render: (t) => <>{t.raised_by_name}<div className="small muted">{t.investor || ''}</div></> },
             { key: 'priority', label: 'Priority', render: (t) => <Pri p={t.priority} /> },
             { key: 'status', label: 'Status', render: (t) => <Status s={t.status} /> },
             { key: 'assignee', label: 'With', render: (t) => t.assignee || <span className="amb">Unassigned</span> },

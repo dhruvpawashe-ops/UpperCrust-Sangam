@@ -65,13 +65,13 @@ export default function Command() {
         <KPICard label="Live SIP book" value={fc(b.live_sip)} sub={`${num(b.sip_investors)} SIP investors`} variant="grn" onClick={() => nav('/clients?segment=sip')} />
         <KPICard label="Net sales this FY" value={fc(b.net_sales_fy)} sub={`Open pipeline ${fc(ov.pipeline.reduce((s, p) => s + Number(p.value), 0))}`} onClick={() => nav('/todo')} />
         <KPICard label={`Reviews ${cov.quarter.code}`} value={`${qAll ? Math.round((100 * qMet) / qAll) : 0}%`} sub={`${num(qMet)} of ${num(qAll)} clients met`} variant="amb" onClick={() => nav('/reviews')} />
-        <KPICard label="Service desk" value={num(activeTickets)} sub={`${breached} past SLA · SLA met ${ops.sla.compliance ?? '—'}%`} variant={breached ? 'red' : ''} onClick={() => nav('/requests')} />
+        <KPICard label="Tickets" value={num(activeTickets)} sub={`${breached} past SLA · SLA met ${ops.sla.compliance ?? '—'}%`} variant={breached ? 'red' : ''} onClick={() => nav('/requests')} />
       </Hero>
 
       <Insights title="What stands out" items={[
         lb.unassigned.investors > 0 && { icon: UserX, title: `${num(lb.unassigned.investors)} clients have no RM`, sub: `${fc(lb.unassigned.aum)} in house accounts`, onClick: () => nav('/clients?unassigned=true') },
         behind > 0 && { icon: CalendarClock, tone: 'red', title: `${behind} RMs have met under 25% of clients`, sub: `${cov.daysLeft} days left this quarter`, onClick: () => nav('/reviews') },
-        breached > 0 && { icon: LifeBuoy, tone: 'red', title: `${breached} service requests past SLA`, sub: 'Open the queue', onClick: () => nav('/requests?breached=true') },
+        breached > 0 && { icon: LifeBuoy, tone: 'red', title: `${breached} tickets past SLA`, sub: 'Open the queue', onClick: () => nav('/requests?breached=true') },
         oppOverdue > 0 && { icon: AlertTriangle, title: `${num(oppOverdue)} suggested calls overdue across the team`, sub: 'See who is behind in Team', onClick: () => nav('/team') },
         live.length === 0 && { icon: Trophy, tone: 'river', title: 'No contest running', sub: 'Launch one for SIPs, lumpsum or new accounts', onClick: () => nav('/contests?new=1') },
       ]} />

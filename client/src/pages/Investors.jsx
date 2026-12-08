@@ -14,15 +14,15 @@ import { useFilters } from '../lib/useFilters';
 import { ago, cr, fc, label, num, pct, TIER_ORDER } from '../lib/formatters';
 
 const TIER_COLORS = ['#1c1810', '#b8912a', '#9e9480', '#c05a1a', '#d4ccc0'];
-const SEGMENTS = [['sip', 'SIP running'], ['no_sip', 'No SIP'], ['gap', 'Goal gap'], ['not_contacted_90', 'Not contacted 90d'], ['dormant', 'Dormant']];
+const SEGMENTS = [['sip', 'SIP running'], ['no_sip', 'No SIP'], ['new', 'New this FY'], ['not_contacted_90', 'Not contacted 90d'], ['dormant', 'Zero balance']];
 
-const segValue = (k, b) => {
+const segValue = (k, b, ins) => {
   if (!b) return '…';
-  return { sip: num(b.sip_investors), no_sip: num(b.no_sip), gap: fc(b.lumpsum_gap), not_contacted_90: num(b.not_contacted_90), dormant: num(b.dormant) }[k];
+  return { sip: num(b.sip_investors), no_sip: num(b.no_sip), new: ins ? num(ins.totals.new_clients_fy) : '…', not_contacted_90: num(b.not_contacted_90), dormant: num(b.dormant) }[k];
 };
 
 export default function Investors() {
-  const { isManager, salesPeople } = useAuth();
+  const { can, isManager, salesPeople } = useAuth();
   const [f, set] = useFilters({ page: '1' });
   const [q, setQ] = useState(f.q || '');
   const [drawer, setDrawer] = useState(null);
@@ -30,6 +30,7 @@ export default function Investors() {
   useEffect(() => { const t = setTimeout(() => { if ((f.q || '') !== q) set({ q }); }, 350); return () => clearTimeout(t); }, [q]); // eslint-disable-line
   const list = useApi(() => api.get('/api/investors', { ...f, pageSize: 50 }), [JSON.stringify(f)]);
   const ov = useApi(() => api.get('/api/analytics/overview'), []);
+  const ins = useApi(() => (can('sales.work') ? api.get('/api/insights/book') : Promise.resolve(null)), []);
   const lb = useApi(() => (isManager() ? api.get('/api/analytics/leaderboard') : Promise.resolve(null)), []);
   const d = list.data;
   const tiers = ov.data ? TIER_ORDER.map((t) => ov.data.tiers.find((x) => x.tier === t) || { tier: t, n: 0, aum: 0 }) : [];
@@ -40,7 +41,7 @@ export default function Investors() {
     <AppShell title="Clients" subtitle={d ? `${num(d.total)} investors · ${fc(d.aum)} AUM · ${fc(d.sip)} SIP${ownerName ? ` · ${ownerName}` : ''}` : 'Your client book'}>
       <div className="cards">
         {SEGMENTS.map(([k, l], i) => (
-          <KPICard key={k} label={l} value={segValue(k, ov.data?.book)} sub={f.segment === k ? `Showing ${num(d?.total)} · ${fc(d?.aum)}` : 'Click to filter'}
+          <KPICard key={k} label={l} value={segValue(k, ov.data?.book, ins.data)} sub={f.segment === k ? `Showing ${num(d?.total)} · ${fc(d?.aum)}` : 'Click to filter'}
             variant={['grn', '', 'amb', 'red', ''][i]} active={f.segment === k} onClick={() => set({ segment: f.segment === k ? undefined : k })} />))}
       </div>
       {ov.data && (
@@ -66,7 +67,7 @@ export default function Investors() {
         <Select value={f.tier} onChange={(v) => set({ tier: v })} blank="All tiers" options={TIER_ORDER} />
         {isManager() && <Select value={f.unassigned ? '__house' : f.ownerId} onChange={(v) => set(v === '__house' ? { unassigned: 'true', ownerId: undefined } : { ownerId: v, unassigned: undefined })} blank="All RMs"
           options={[['__house', 'House accounts (no RM)'], ...salesPeople.map((u) => [u.id, u.full_name])]} />}
-        <Select value={f.sort} onChange={(v) => set({ sort: v })} blank="Sort: AUM" options={[['sip', 'Sort: SIP'], ['gap', 'Sort: goal gap'], ['xirr', 'Sort: XIRR'], ['name', 'Sort: name'], ['contacted', 'Sort: least recently contacted']]} />
+        <Select value={f.sort} onChange={(v) => set({ sort: v })} blank="Sort: AUM" options={[['sip', 'Sort: SIP'], ['gain', 'Sort: gain'], ['xirr', 'Sort: XIRR'], ['name', 'Sort: name'], ['contacted', 'Sort: least recently contacted']]} />
         <Select value={f.inFeed} onChange={(v) => set({ inFeed: v })} blank="In latest NJ report" options={[['all', 'Include left NJ feed']]} />
         {(f.tier || f.segment || f.ownerId || f.unassigned || f.q) && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(''); set({ tier: undefined, segment: undefined, ownerId: undefined, unassigned: undefined, q: undefined }); }}>Clear filters</button>}
       </div>
@@ -79,7 +80,7 @@ export default function Investors() {
             { key: 'equity_pct', label: 'Equity', align: 'r', sort: true, render: (r) => pct(r.equity_pct, 0) },
             { key: 'live_sip', label: 'SIP', align: 'r', sort: true, render: (r) => fc(r.live_sip) },
             { key: 'xirr', label: 'XIRR', align: 'r', sort: true, render: (r) => <span className={r.xirr < 8 ? 'neg' : ''}>{pct(r.xirr, 1)}</span> },
-            { key: 'lumpsum_gap', label: 'Goal gap', align: 'r', sort: true, render: (r) => fc(r.lumpsum_gap) },
+            { key: 'gain', label: 'Gain', align: 'r', sort: true, render: (r) => <span className={r.gain < 0 ? 'neg' : ''}>{fc(r.gain)}</span> },
             { key: 'last_contacted_at', label: 'Last contact', render: (r) => <span className={!r.last_contacted_at ? 'muted' : ''}>{ago(r.last_contacted_at)}</span> },
           ]}
           footer={<Pager page={d.page} pageSize={d.pageSize} total={d.total} onPage={(p) => set({ page: String(p) }, { keepPage: true })} />} />
