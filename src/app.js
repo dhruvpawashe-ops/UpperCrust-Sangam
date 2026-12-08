@@ -16,9 +16,9 @@ function createApp(cfg) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://cdnjs.cloudflare.com'],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -56,8 +56,16 @@ function createApp(cfg) {
   app.use('/api', api);
   app.use('/api', notFoundHandler);
 
-  app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: cfg.isProd ? '1h' : 0 }));
-  app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+  // React build (client/dist). Hashed assets are cached for a year; index.html is never cached so deploys show at once.
+  const web = path.join(__dirname, '..', 'client', 'dist');
+  app.use('/assets', express.static(path.join(web, 'assets'), { immutable: true, maxAge: '1y' }));
+  app.use(express.static(web, { index: false, maxAge: 0 }));
+  app.get('*', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(web, 'index.html'), (err) => {
+      if (err) res.status(503).type('text').send('Web app not built. Run: npm run build');
+    });
+  });
 
   app.use(errorHandler);
   return app;
