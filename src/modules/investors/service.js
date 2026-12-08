@@ -7,6 +7,7 @@ const { assertInvestorAccess } = require('./access');
 const { audit } = require('../../lib/audit');
 const { notFound } = require('../../lib/errors');
 const reviews = require('../reviews/service');
+const holdings = require('../holdings/service');
 
 const SORTS = {
   aum: 'i.total_aum DESC', sip: 'i.live_sip DESC', name: 'lower(i.name) ASC', xirr: 'i.xirr DESC NULLS LAST',
@@ -60,7 +61,7 @@ async function get360(user, id) {
     `SELECT i.*, h.name AS household, u.full_name AS rm_name FROM investors i
        LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id
       WHERE i.id = $1`, [id]);
-  const [history, events, household, opps, activities, tasks, tickets, reviewData] = await Promise.all([
+  const [history, events, household, opps, activities, tasks, tickets, reviewData, held] = await Promise.all([
     db.query(`SELECT as_on_date, total_aum, mf_aum, live_sip, net_investment, xirr FROM investor_snapshots
                WHERE investor_id = $1 ORDER BY as_on_date`, [id]),
     db.query(`SELECT e.event_type, e.old_value, e.new_value, e.amount, b.as_on_date FROM investor_events e
@@ -80,11 +81,12 @@ async function get360(user, id) {
                 FROM tickets t JOIN ticket_categories c ON c.id = t.category_id WHERE t.investor_id = $1
                ORDER BY t.created_at DESC LIMIT 50`, [id]),
     reviews.forInvestor(id),
+    holdings.forInvestors([id]),
   ]);
   return {
     investor: decryptProfile(inv), history: history.rows, events: events.rows, household: household.rows,
     opportunities: opps.rows, activities: activities.rows, tasks: tasks.rows, tickets: tickets.rows,
-    reviews: reviewData.reviews, products: reviewData.products,
+    reviews: reviewData.reviews, products: reviewData.products, holdings: held,
   };
 }
 
