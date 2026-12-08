@@ -43,7 +43,7 @@ module.exports = Object.freeze({
   opportunities: { untouchedAfterDays: 7 },
 
   // Measures available for monthly targets (labels come from modules/metrics).
-  targetMetrics: ['net_sales', 'lumpsum', 'sip_gross', 'aum_growth', 'new_accounts', 'interactions', 'reviews', 'conversions'],
+  targetMetrics: ['net_sales', 'lumpsum', 'sip_gross', 'sips_started', 'aum_growth', 'new_accounts', 'interactions', 'reviews', 'conversions'],
   // Measures a head can run a competition on.
-  contestMetrics: ['sip_gross', 'lumpsum', 'net_sales', 'new_accounts', 'aum_growth', 'reviews', 'clients_met', 'interactions', 'conversions'],
+  contestMetrics: ['sip_gross', 'sips_started', 'lumpsum', 'net_sales', 'new_accounts', 'aum_growth', 'reviews', 'clients_met', 'interactions', 'conversions'],
 });
