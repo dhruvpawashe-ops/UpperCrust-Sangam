@@ -1,0 +1,61 @@
+/* Phones and small tablets: medium sizes, one column, tables become cards, nothing overlaps. */
+.cc:has(.donut-row) .cc-wrap { height: auto !important; }
+.donut-row > .cc-wrap { height: 200px !important; }
+
+@media (max-width: 1000px) {
+  .donut-row { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 700px) {
+  body { font-size: 13.5px; }
+  .pg { padding: 14px 12px 90px; }
+  .pg-hdr { gap: 8px; padding: 10px 12px; }
+  .pg-title { font-size: 19px; }
+  .pg-sub { font-size: 12px; }
+  .pg-hdr-right { gap: 6px; }
+  .hdr-btn { height: 36px; padding: 0 10px; } .hdr-btn.sq { width: 36px; }
+  .btn.qa { width: 40px; padding: 0; } .btn.qa .lbl { display: none; }
+  .pg-hdr-right > .btn:not(.qa), .pg-hdr-right > select { display: none; }
+
+  .cards, .cards.c4, .cards.c3 { gap: 10px; margin-bottom: 14px; }
+  .kc { padding: 12px 14px; border-radius: 14px; }
+  .kc-lbl { font-size: 10px; letter-spacing: 1.1px; }
+  .kc-val { font-size: 22px; margin: 6px 0 2px; }
+  .kc-sub { font-size: 12px; }
+  .hero { gap: 10px; margin-bottom: 14px; }
+  .hero-main { padding: 16px 18px; }
+  .hero-main .big { font-size: 32px; }
+  .hero-side { gap: 10px; }
+  .panel, .cc { padding: 14px; border-radius: 14px; margin-bottom: 12px; }
+  .card-hd { gap: 10px; } .card-hd .t { font-size: 14.5px; } .card-hd .s { font-size: 12px; }
+  .chip-ico { width: 32px; height: 32px; border-radius: 10px; }
+  .insights { gap: 10px; } .insight { padding: 12px 14px; } .insight .t { font-size: 14px; }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .strip > div { border-left: 0; border-top: 1px solid var(--bdr); } .strip .v { font-size: 20px; }
+  .g2, .g3, .g21, .g12, .row2 { gap: 12px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 8px 12px; font-size: 13.5px; }
+  .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .seg button { white-space: nowrap; }
+  .toolbar { gap: 8px; }
+  .toolbar > select, .toolbar > input:not([type=checkbox]) { flex: 1 1 45%; min-width: 0 !important; width: auto; }
+  .lede { font-size: 12.5px; }
+
+  /* Tables turn into stacked cards: the first column is the title, the rest are label · value rows. */
+  .tbl table, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+  .tbl thead { display: none; }
+  .tbl tr { padding: 12px 14px; border-bottom: 1px solid #f1e9d8; }
+  .tbl tbody tr:last-child { border-bottom: 0; }
+  .tbl td { border: 0 !important; padding: 3px 0 !important; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right !important; font-size: 13px; }
+  .tbl td::before { content: attr(data-label); color: var(--ink4); font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; text-align: left; flex: none; }
+  .tbl td[data-label=""]::before { content: none; }
+  .tbl td[data-label=""] { justify-content: flex-start; }
+  .tbl td:first-child { display: block; text-align: left !important; font-size: 14px; padding-bottom: 6px !important; }
+  .tbl td:first-child::before { content: none; }
+  .tbl-inner { max-height: none !important; }
+  .tbl tr.tr-c:hover td { background: none; }
+  .kanban { grid-template-columns: repeat(6, 82vw); }
+  .mdl { border-radius: 18px; } .mdl-hd { font-size: 19px; padding: 14px 16px 8px; } .mdl-bd { padding: 6px 16px 14px; }
+  .drawer-t { font-size: 20px; }
+}

@@ -3,7 +3,9 @@
 .main { display: flex; flex-direction: column; min-width: 0; height: 100vh; overflow: hidden; }
 
 .sb { background: linear-gradient(180deg, var(--side) 0%, var(--side2) 100%); color: #d9cfbb; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #2a2317; z-index: 50; }
-.sb-brand { padding: 22px 22px 14px; display: flex; gap: 12px; align-items: center; }
+.sb-brand { padding: 22px 22px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sb-logo { width: 190px; height: auto; display: block; }
+.sb-app { font-size: 10.5px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #8f846e; border: 1px solid #3a3122; border-radius: 20px; padding: 3px 10px; }
 .sb-word { font-family: var(--serif); font-size: 30px; font-weight: 500; color: #f4ead2; letter-spacing: .2px; line-height: 1; }
 .sb-word small { display: block; font-family: var(--font); font-size: 9px; letter-spacing: 3.2px; color: #b9ad94; margin-top: 5px; font-weight: 500; text-transform: uppercase; }
 .sb-jump { margin: 4px 16px 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #3a3122; background: rgba(255,255,255,.03); color: #a79c86; cursor: pointer; font-size: 14px; }
@@ -14,7 +16,7 @@
 .sb-grp { display: flex; align-items: center; justify-content: space-between; padding: 16px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #7f7562; cursor: pointer; user-select: none; }
 .sb-grp svg { transition: transform .15s; }
 .sb-grp.closed svg { transform: rotate(-90deg); }
-.si { display: flex; align-items: center; gap: 13px; padding: 11px 14px; margin: 2px 0; border-radius: 12px; cursor: pointer; color: #d6ccb7; font-size: 15px; font-weight: 500; border: 1px solid transparent; position: relative; transition: background .12s, color .12s; }
+.si { display: flex; align-items: center; gap: 12px; padding: 10px 13px; margin: 2px 0; border-radius: 12px; cursor: pointer; color: #d6ccb7; font-size: 14.5px; font-weight: 500; border: 1px solid transparent; position: relative; transition: background .12s, color .12s; }
 .si svg { width: 18px; height: 18px; color: #9c9079; flex: none; }
 .si:hover { background: rgba(255, 255, 255, .04); color: #fff; }
 .si.on { background: linear-gradient(90deg, rgba(212, 168, 69, .22), rgba(212, 168, 69, .06)); border-color: rgba(212, 168, 69, .28); color: #f3cf6b; font-weight: 600; }
@@ -35,7 +37,7 @@
 .sb-me .r { color: #8f8470; font-size: 12px; }
 
 .pg-hdr { display: flex; align-items: center; gap: 14px; padding: 14px 28px; background: var(--sur); border-top: 4px solid var(--gold4); border-bottom: 1px solid var(--bdr); flex: none; }
-.pg-title { font-family: var(--serif); font-size: 24px; font-weight: 600; color: var(--ink); line-height: 1.15; }
+.pg-title { font-family: var(--serif); font-size: 23px; font-weight: 600; color: var(--ink); line-height: 1.15; }
 .pg-sub { font-size: var(--t-sm); color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pg-hdr-right { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .hdr-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--bdr2); background: #fff; color: var(--ink2); font-size: 14px; font-weight: 500; cursor: pointer; position: relative; white-space: nowrap; }
