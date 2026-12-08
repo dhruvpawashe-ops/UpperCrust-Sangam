@@ -5,10 +5,10 @@
 |---|---|
 | Household view: one picture of a family's relationships and money | Families from NJ "Group", family totals, member links |
 | Goals and life events at the centre of advice | NJ goal gaps (lumpsum and SIP) drive the highest-value actions |
-| Advisor productivity: the system tells the advisor what to do next | Action centre ranked by priority and value, generated from every report |
+| Advisor productivity: the system tells the advisor what to do next | To-do ranked by priority and value, generated from every report |
 | Case management with request types, owners and service levels | Service desk: 15 request types, SLA per type, auto-assignment, escalation, history |
 | Automated workflows that connect front office and back office | RM raises → ops works → RM confirms; notifications both ways |
-| Analytics for decisions | Team scorecard, targets from data, ops SLA dashboard, change feed, concentration |
+| Analytics for decisions | Team, targets from data, ops SLA dashboard, change feed, concentration |
 | Compliance-grade records | Immutable audit trail, interaction log per client, encrypted PII, role-based access |
 | Periodic client reviews with documented outcomes (wealth-management standard) | Quarterly reviews with an admin-editable questionnaire, family coverage, verification by management |
 | Cross-sell / share-of-wallet visibility | Product checklist per client → Cross-sell page and automatic "interested" actions |
@@ -39,3 +39,21 @@ investments for commission. Sangam supports this by:
 | Welcome new investor | investor appears for the first time (after the first report) | RM closes it |
 
 All thresholds live in `src/config/business.js`.
+
+## RM assignment from the NJ report
+Every import reads the Partner/Employee column and links each name to a person without manual mapping:
+- the same person spelled two ways ("Khandelwal Monika", "Monika Khandelwal") becomes one login;
+- a name that matches an existing user is linked to them; otherwise an RM login is created (no usable password until an admin issues one);
+- firm and branch codes ("… Private Limited", "MyAdvisor Godhra Branch") stay as house accounts with no RM;
+- clients, open actions, tickets and history move with the name. Admin can change any link in Settings → NJ name mapping.
+
+## Interactive screens
+Every chart filters the screen it sits on, and every row opens something:
+- **Command centre** — RM ranking (switch the measure), review coverage per RM, pipeline, tickets, live activity; any bar opens that RM's quick view.
+- **To-do** — click a type bar or KPI to filter; Log / Won / Lost straight from the row; a row opens the client quick view.
+- **Investors** — segment cards, tier donut and AUM-by-RM bars filter the list; filters live in the URL so a view can be bookmarked or shared.
+- **Quarterly reviews** — click an RM's bar to see who they still have to meet; "Behind schedule" lists RMs under the pace for the quarter.
+- **Leads** — drag cards across stages; Won links the new NJ investor, Lost asks why.
+- **Cross-sell** — penetration and opportunity per product; click a product for its call list and CSV.
+- **My performance** — any time horizon, change vs the previous period, team average and rank.
+- **Contests, Targets, Team, Operations, Activity log** — leaderboards and charts that open the person behind each bar.
