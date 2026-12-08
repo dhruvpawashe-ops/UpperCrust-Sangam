@@ -1,0 +1,69 @@
+'use strict';
+// Ready-made call lists for RMs, each built from columns of the NJ report alone:
+// PMS prospects, SIP anniversaries due a step-up, family members not yet active, asset-mix talks, clients sitting on a loss.
+const db = require('../../db/pool');
+const B = require('../../config/business').lists;
+const { todayIST, addDays } = require('../../lib/dates');
+const { ownerScope } = require('./scope');
+
+const BASE = `FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id`;
+const COLS = `i.id, i.name, i.tier, h.name AS family, u.full_name AS rm_name, i.mf_aum, i.total_aum, i.live_sip, i.topup_sip,
+              i.latest_sip_date, i.equity_pct, i.equity_aum, i.total_investment, i.xirr, i.nj_age_years`;
+
+// Each list: a filter on investors (i), how to sort, and the money figure that sizes it.
+const LISTS = {
+  pms: {
+    where: () => `i.mf_aum >= ${B.pmsMinMfAum} AND i.total_aum <= i.mf_aum + 1`,
+    order: 'i.mf_aum DESC', value: 'i.mf_aum',
+  },
+  stepup: {
+    where: (p) => { p.push(addDays(todayIST(), -365)); p.push(Number(todayIST().slice(5, 7)));
+      return `i.live_sip > 0 AND i.topup_sip = 0 AND i.latest_sip_date <= $${p.length - 1} AND extract(month FROM i.latest_sip_date) = $${p.length}`; },
+    order: 'i.live_sip DESC', value: `i.live_sip * ${B.stepUpPct / 100}`,
+  },
+  family: {
+    where: () => `(i.mf_aum <= 0 OR i.live_sip = 0) AND i.household_id IN (
+        SELECT household_id FROM investors WHERE in_latest_feed AND household_id IS NOT NULL
+         GROUP BY household_id HAVING count(*) >= 2 AND sum(total_aum) >= ${B.familyMinAum} AND max(live_sip) > 0)`,
+    order: 'fam.aum DESC, i.name', value: 'i.mf_aum',
+    extra: `, fam.aum AS family_aum, fam.members, CASE WHEN i.mf_aum <= 0 THEN 'Zero balance' ELSE 'No SIP' END AS issue`,
+    join: `JOIN (SELECT household_id, sum(total_aum) AS aum, count(*)::int AS members FROM investors WHERE in_latest_feed GROUP BY household_id) fam ON fam.household_id = i.household_id`,
+  },
+  mix: {
+    where: () => `i.mf_aum >= ${B.mixMinMfAum} AND (i.equity_pct >= ${B.allEquityPct} OR i.equity_pct < ${B.lowEquityPct})`,
+    order: 'i.mf_aum DESC', value: 'i.mf_aum',
+    extra: `, i.mf_aum - i.equity_aum AS debt_aum, CASE WHEN i.equity_pct >= ${B.allEquityPct} THEN 'All equity' ELSE 'Mostly debt' END AS issue`,
+  },
+  loss: {
+    where: () => `i.mf_aum > 0 AND (i.mf_aum < i.total_investment OR i.xirr < 0)`,
+    order: '(i.total_investment - i.mf_aum) DESC', value: 'greatest(i.total_investment - i.mf_aum, 0)',
+    extra: ', i.mf_aum - i.total_investment AS gain',
+  },
+};
+
+function build(kind, user, userId) {
+  const L = LISTS[kind];
+  const params = [];
+  const scope = ownerScope(user, userId || null, params);
+  const where = `i.in_latest_feed AND ${scope} AND ${L.where(params)}`;
+  return { L, params, where, from: `${BASE} ${L.join || ''}` };
+}
+
+// Size of every list, for the chips and for Today.
+async function counts(user, userId) {
+  const out = {};
+  await Promise.all(Object.keys(LISTS).map(async (k) => {
+    const { L, params, where, from } = build(k, user, userId);
+    const { rows: [r] } = await db.query(`SELECT count(*)::int AS n, coalesce(sum(${L.value}), 0) AS value ${from} WHERE ${where}`, params);
+    out[k] = r;
+  }));
+  return out;
+}
+
+async function rows(kind, user, userId) {
+  const { L, params, where, from } = build(kind, user, userId);
+  const { rows: list } = await db.query(`SELECT ${COLS}${L.extra || ''} ${from} WHERE ${where} ORDER BY ${L.order} LIMIT 300`, params);
+  return { kind, rows: list, settings: B };
+}
+
+module.exports = { counts, rows, KINDS: Object.keys(LISTS) };
