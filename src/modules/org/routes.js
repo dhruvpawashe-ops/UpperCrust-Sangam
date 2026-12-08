@@ -67,6 +67,8 @@ router.post('/users/:id/reset-password', adminOnly, ah(async (req, res) => {
 
 router.get('/rm-codes', adminOnly, ah(async (req, res) => res.json(await rmcodes.list())));
 
+router.post('/rm-codes/auto-link', adminOnly, ah(async (req, res) => res.json(await rmcodes.autoLinkAll(ctx(req)))));
+
 router.put('/rm-codes/:code', adminOnly, ah(async (req, res) => {
   const { userId } = parse(z.object({ userId: uuid.nullable() }), req.body);
   res.json(await rmcodes.assign(req.params.code, userId, ctx(req)));

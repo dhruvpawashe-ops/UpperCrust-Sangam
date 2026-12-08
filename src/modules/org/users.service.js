@@ -5,7 +5,7 @@ const { audit } = require('../../lib/audit');
 const { notFound, badRequest } = require('../../lib/errors');
 
 const COLS = `u.id, u.username, u.full_name, u.email, u.phone, u.role, u.branch_id, b.name AS branch_name,
-  u.manager_id, m.full_name AS manager_name, u.arn, u.euin, u.is_active, u.must_change_password,
+  u.manager_id, m.full_name AS manager_name, u.arn, u.euin, u.is_active, u.must_change_password, u.auto_created,
   u.last_login_at, u.created_at`;
 
 async function list({ includeInactive = false } = {}) {
@@ -73,7 +73,7 @@ async function resetPassword(id, tempPassword, ctx) {
   await get(id);
   await db.query(
     `UPDATE users SET password_hash = $2, must_change_password = true, token_version = token_version + 1,
-            failed_logins = 0, locked_until = NULL, updated_at = now() WHERE id = $1`, [id, await pw.hash(tempPassword)]);
+            failed_logins = 0, locked_until = NULL, auto_created = false, updated_at = now() WHERE id = $1`, [id, await pw.hash(tempPassword)]);
   await audit(db, { ...ctx, action: 'reset_password', entity: 'user', entityId: id });
 }
 
