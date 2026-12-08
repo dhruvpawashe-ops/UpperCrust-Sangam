@@ -18,6 +18,7 @@ import './styles/shell.css';
 import './styles/components.css';
 import './styles/pages.css';
 import './styles/mobile.css';
+import './styles/card.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

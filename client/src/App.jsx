@@ -15,7 +15,7 @@ const PAGES = {
   CrossSell: lazy(() => import('./pages/CrossSell.jsx')), Contests: lazy(() => import('./pages/Contests.jsx')),
   ContestDetail: lazy(() => import('./pages/ContestDetail.jsx')), Imports: lazy(() => import('./pages/Imports.jsx')),
   Settings: lazy(() => import('./pages/Settings.jsx')), Account: lazy(() => import('./pages/Account.jsx')),
-  NotFound: lazy(() => import('./pages/NotFound.jsx')),
+  NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
 };
 
 // [path, page, permission]
@@ -23,7 +23,7 @@ const ROUTES = [
   ['/today', 'Today'], ['/command', 'Command', 'head.view'], ['/todo', 'Todo', 'sales.work'],
   ['/reviews', 'Reviews', 'sales.work'], ['/reviews/new/:investorId', 'ReviewNew', 'sales.work'], ['/reviews/:id', 'ReviewDetail', 'sales.work'],
   ['/requests', 'Requests'], ['/requests/:id', 'TicketDetail'], ['/leads', 'Leads', 'sales.work'],
-  ['/clients', 'Investors', 'investors.read'], ['/clients/:id', 'InvestorDetail', 'investors.read'], ['/households/:id', 'Household', 'investors.read'],
+  ['/clients', 'Investors', 'investors.read'], ['/clients/:id', 'InvestorDetail', 'investors.read'], ['/clients/:id/card', 'WealthCard', 'investors.read'], ['/households/:id/card', 'WealthCard', 'investors.read'], ['/households/:id', 'Household', 'investors.read'],
   ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/team', 'Team', 'analytics.team'],
   ['/contests', 'Contests', ['sales.work', 'contests.manage']], ['/contests/:id', 'ContestDetail', ['sales.work', 'contests.manage']],
   ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'],
