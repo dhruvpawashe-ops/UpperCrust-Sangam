@@ -15,9 +15,9 @@ async function ticketSla() {
       RETURNING id, number, subject, assigned_to`);
   for (const t of breached) {
     await db.query(`INSERT INTO ticket_events (ticket_id, event, meta) VALUES ($1,'sla_breached','{}')`, [t.id]);
-    await notify(db, { userId: t.assigned_to, type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
+    await notify(db, { userId: t.assigned_to, type: 'sla', link: `/requests/${t.id}`, dedupeKey: `sla1:${t.id}`,
       title: `SLA breached: ${t.number}`, body: t.subject });
-    await toRoles(db, ['ops_manager'], { type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
+    await toRoles(db, ['ops_manager'], { type: 'sla', link: `/requests/${t.id}`, dedupeKey: `sla1:${t.id}`,
       title: `SLA breached: ${t.number}`, body: t.subject });
   }
   const { rows: lvl2 } = await db.query(
@@ -29,7 +29,7 @@ async function ticketSla() {
       RETURNING t.id, t.number, t.subject`, [B.tickets.escalateLevel2AtSlaMultiple]);
   for (const t of lvl2) {
     await db.query(`INSERT INTO ticket_events (ticket_id, event, meta) VALUES ($1,'escalated','{"level":2}')`, [t.id]);
-    await toRoles(db, ['admin'], { type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla2:${t.id}`,
+    await toRoles(db, ['admin'], { type: 'sla', link: `/requests/${t.id}`, dedupeKey: `sla2:${t.id}`,
       title: `Escalation: ${t.number} is at 2× SLA`, body: t.subject });
   }
   return { breached: breached.length, escalated: lvl2.length };
