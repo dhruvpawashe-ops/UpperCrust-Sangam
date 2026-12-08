@@ -63,7 +63,10 @@ function Frame({ title, subtitle, actions, children }) {
             <Notifications />
           </div>
         </header>
-        <div className="pg">{children}</div>
+        <div className="pg">
+          {actions && <div className="pg-acts">{actions}</div>}
+          {children}
+        </div>
       </main>
       {jump && <CommandPalette onClose={() => setJump(false)} />}
       {guide && user && <Guide onClose={closeGuide} />}
