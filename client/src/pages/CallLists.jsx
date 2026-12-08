@@ -10,6 +10,8 @@ import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { fc, fdate, num, pct } from '../lib/formatters';
+import WhatsApp from '../components/ui/WhatsApp';
+import { DRAFTS } from '../lib/messages';
 
 const client = { key: 'name', label: 'Client', render: (r) => <><b>{r.name}</b> <Tier t={r.tier} /><div className="small muted">{r.family}</div></> };
 const rm = { key: 'rm_name', label: 'RM' };
@@ -43,6 +45,13 @@ const LISTS = {
       { key: 'gain', label: 'Gain / loss', align: 'r', render: (r) => <span className={r.gain < 0 ? 'neg' : ''}>{fc(r.gain)}</span> },
       { key: 'xirr', label: 'XIRR', align: 'r', render: (r) => <span className={r.xirr < 0 ? 'neg' : ''}>{pct(r.xirr, 1)}</span> }] },
 };
+// Holdings coming due — built from what RMs record, not the NJ report.
+LISTS.due = { label: 'Maturities & renewals', sub: (c) => `next ${c.days} days`, tone: '',
+  why: () => 'FDs and bonds maturing (money to reinvest) and policies due for premium or renewal, from the holdings you have recorded.',
+  cols: [{ key: 'client', label: 'Client', render: (r) => <><b>{r.client}</b><div className="small muted">{r.provider || ''}{r.plan ? ` · ${r.plan}` : ''}</div></> },
+    { key: 'event', label: 'What', render: (r) => <><span className={`bdg ${r.event === 'Matures' ? 'bdg-gold' : 'bdg-amb'}`}>{r.event}</span><div className="small muted">{r.product}</div></> },
+    { key: 'on_date', label: 'On', render: (r) => fdate(r.on_date) },
+    { key: 'value', label: 'Amount', align: 'r', render: (r) => fc(r.event === 'Matures' ? r.current_value || r.invested : r.premium) }] };
 export const LIST_KEYS = Object.keys(LISTS);
 
 export default function CallLists() {
@@ -50,11 +59,15 @@ export default function CallLists() {
   const { isManager, salesPeople } = useAuth();
   const [f, set] = useFilters({ list: 'pms' });
   const q = { userId: f.userId };
-  const counts = useApi(() => api.get('/api/insights/lists', q), [f.userId]);
-  const list = useApi(() => api.get(`/api/insights/lists/${f.list}`, q), [f.list, f.userId]);
+  const counts = useApi(async () => {
+    const [c, due] = await Promise.all([api.get('/api/insights/lists', q), api.get('/api/holdings/due', q)]);
+    return { ...c, due: { n: due.length, days: 45 } };
+  }, [f.userId]);
+  const list = useApi(() => (f.list === 'due' ? api.get('/api/holdings/due', q).then((rows) => ({ rows, settings: {} })) : api.get(`/api/insights/lists/${f.list}`, q)), [f.list, f.userId]);
   const L = LISTS[f.list] || LISTS.pms;
   const s = list.data?.settings;
-  const cols = [...L.cols.map((c) => (c.key === 'ask' ? { ...c, render: (r) => c.render(r, s) } : c)), ...(isManager() && !f.userId ? [rm] : [])];
+  const wa = { key: 'wa', label: '', render: (r) => <WhatsApp mobile={r.mobile} text={DRAFTS[f.list](r, s)} /> };
+  const cols = [...L.cols.map((c) => (c.key === 'ask' ? { ...c, render: (r) => c.render(r, s) } : c)), ...(isManager() && !f.userId ? [rm] : []), wa];
 
   return (
     <AppShell title="Call lists" subtitle="Ready-made lists from the latest NJ report"
@@ -67,7 +80,7 @@ export default function CallLists() {
       {s && <Notice>{L.why(s)}</Notice>}
       {!list.data ? <Spinner /> : (
         <DataTable title={L.label} sub={`${num(list.data.rows.length)} clients${list.data.rows.length >= 300 ? ' · showing the top 300' : ''}`}
-          rows={list.data.rows} cols={cols} onRowClick={(r) => nav(`/clients/${r.id}`)} empty="Nobody on this list right now." />
+          rows={list.data.rows} cols={cols} onRowClick={(r) => nav(`/clients/${r.investor_id || r.id}`)} empty="Nobody on this list right now." />
       )}
     </AppShell>
   );

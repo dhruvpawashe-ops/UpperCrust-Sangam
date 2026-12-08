@@ -7,6 +7,7 @@ import DataTable from '../components/ui/DataTable';
 import Spinner from '../components/ui/Spinner';
 import { ChartCard, BarChart, GOLD, GREEN, INK, PALETTE, RED } from '../components/ui/Charts';
 import { Notice, Tabs } from '../components/ui/bits';
+import { ScoreRing } from '../components/growth/HealthScore';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
@@ -120,10 +121,32 @@ function Health({ d }) {
   </>);
 }
 
-const TABS = [['growth', 'Growth & churn', Growth], ['concentration', 'Concentration', Concentration], ['pms', 'PMS reach', Pms], ['vintage', 'Client age', Vintage], ['health', 'Data health', Health]];
+function Scores({ d }) {
+  const nav = useNavigate();
+  const rows = d.rms.filter((r) => r.health).sort((a, b) => b.health.score - a.health.score);
+  const avg = rows.length ? Math.round(rows.reduce((a, r) => a + r.health.score, 0) / rows.length) : 0;
+  const parts = rows[0]?.health.parts.map((p) => [p.key, p.label]) || [];
+  return (<>
+    <div className="cards c3">
+      <KPICard label="Average score" value={`${avg} / 100`} sub={`across ${rows.length} RMs`} variant="gold" />
+      <KPICard label="Healthiest book" value={rows[0]?.name || '—'} sub={rows[0] ? `${rows[0].health.score} / 100` : ''} variant="grn" />
+      <KPICard label="Needs most help" value={rows.at(-1)?.name || '—'} sub={rows.at(-1) ? `${rows.at(-1).health.score} / 100` : ''} variant="red" />
+    </div>
+    <Notice>Five parts, 20 points each: SIP reach, contact in 90 days, spread beyond the top 10 clients, clients in profit, and products beyond mutual funds.</Notice>
+    <DataTable title="Book health by RM" rows={rows} onRowClick={(r) => nav(`/growth?userId=${r.id}`)}
+      cols={[{ key: 'score', label: 'Score', render: (r) => <ScoreRing score={r.health.score} size={44} /> },
+        { key: 'name', label: 'RM', render: (r) => <><b>{r.name}</b><div className="small muted">{r.health.clients} clients{r.health.small ? ' · small book' : ''}</div></> },
+        ...parts.map(([k, l]) => ({ key: k, label: l, align: 'r', render: (r) => {
+          const p = r.health.parts.find((x) => x.key === k);
+          return <><b>{p.points}</b><div className="small muted">{pct(p.value, 0)}</div></>;
+        } }))]} />
+  </>);
+}
+
+const TABS = [['score', 'Health score', Scores], ['growth', 'Growth & churn', Growth], ['concentration', 'Concentration', Concentration], ['pms', 'PMS reach', Pms], ['vintage', 'Client age', Vintage], ['health', 'Data health', Health]];
 
 export default function BookHealth() {
-  const [f, set] = useFilters({ view: 'growth' });
+  const [f, set] = useFilters({ view: 'score' });
   const { data } = useApi(() => api.get('/api/insights/firm'), []);
   const Page = (TABS.find((t) => t[0] === f.view) || TABS[0])[2];
   return (

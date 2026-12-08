@@ -1,5 +1,5 @@
 // Investor 360: everything known about one client, built up over every NJ report, call and quarterly review.
-import { CalendarCheck, LifeBuoy, ListChecks, PhoneCall } from 'lucide-react';
+import { CalendarCheck, FileText, LifeBuoy, ListChecks, PhoneCall } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
@@ -13,6 +13,10 @@ import TaskModal from '../components/domain/TaskModal';
 import TicketModal from '../components/domain/TicketModal';
 import CloseAction from '../components/domain/CloseAction';
 import ProfileForm from '../components/domain/ProfileForm';
+import Holdings from '../components/domain/Holdings';
+import Brief from '../components/domain/Brief';
+import WhatsApp from '../components/ui/WhatsApp';
+import { DRAFTS } from '../lib/messages';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
@@ -37,6 +41,8 @@ export default function InvestorDetail() {
       actions={<>
         {can('sales.work') && <button className="btn btn-gold btn-sm" onClick={() => nav(`/reviews/new/${id}`)}><CalendarCheck />Record review</button>}
         {can('sales.work') && <button className="btn btn-ghost btn-sm" onClick={() => setModal({ k: 'log' })}><PhoneCall />Log call</button>}
+        <button className="btn btn-ghost btn-sm" onClick={() => nav(`/clients/${id}/card`)}><FileText />Wealth card</button>
+        {can('sales.work') && <WhatsApp small={false} mobile={i.mobile} text={DRAFTS.general(i)} />}
       </>}>
       <div className="cards">
         <KPICard label="AUM" value={fc(i.total_aum)} sub={`MF ${fc(i.mf_aum)} · equity ${pct(i.equity_pct, 0)}`} variant="gold" />
@@ -53,9 +59,11 @@ export default function InvestorDetail() {
         <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'task' })}><ListChecks />New task</button>
         {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'ticket' })}><LifeBuoy />Raise ticket</button>}
       </div>
-      <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['actions', `Actions · ${open.length}`], ['interactions', `Interactions · ${data.activities.length}`],
+      <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['wealth', `Wealth · ${data.holdings.filter((h) => h.status === 'active').length}`], ['actions', `Actions · ${open.length}`], ['interactions', `Interactions · ${data.activities.length}`],
         ['reviews', `Reviews · ${data.reviews.length}`], ['service', `Tasks & requests · ${data.tasks.length + data.tickets.length}`], ['profile', 'Profile']]} />
       <div style={{ marginTop: 12 }}>
+        {tab === 'overview' && can('sales.work') && <Brief data={data} />}
+        {tab === 'wealth' && <Holdings investor={i} holdings={data.holdings} onChanged={reload} />}
         {tab === 'overview' && (
           <div className="g21">
             <div className="stack">

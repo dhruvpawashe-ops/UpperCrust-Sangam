@@ -5,6 +5,7 @@ import Spinner from '../components/ui/Spinner';
 import { Notice, Select } from '../components/ui/bits';
 import BookOverview from '../components/growth/BookOverview';
 import Standing, { ranks } from '../components/growth/Standing';
+import HealthScore from '../components/growth/HealthScore';
 import Momentum from '../components/growth/Momentum';
 import SalesYear from '../components/growth/SalesYear';
 import Activity from '../components/growth/Activity';
@@ -22,6 +23,7 @@ export default function MyGrowth() {
   const who = f.userId || (isManager() && !salesPeople.some((u) => u.id === user.id) ? salesPeople[0]?.id : user.id);
   const book = useApi(() => api.get('/api/insights/book', { userId: who }), [who]);
   const board = useApi(() => api.get('/api/insights/leaderboard'), []);
+  const score = useApi(() => api.get('/api/insights/score', { userId: who }), [who]);
   const b = book.data;
   const rank = board.data ? ranks(board.data.rows, who) : {};
   const name = salesPeople.find((u) => u.id === who)?.full_name;
@@ -32,6 +34,7 @@ export default function MyGrowth() {
       {!b ? <Spinner /> : !b.batch ? <Notice>No NJ report has been uploaded yet.</Notice> : (<>
         <BookOverview b={b} onTier={(p) => nav(`/clients?tier=${p.key}${who !== user.id ? `&ownerId=${who}` : ''}`)} />
         {board.data && <Standing rank={rank} onOpen={() => set({ tab: 'leaderboard' })} />}
+        <HealthScore data={score.data} />
         <Momentum b={b} />
         <SalesYear b={b} rank={rank} />
         <Activity userId={who} horizon={f.horizon} onHorizon={(h) => set({ horizon: h })} />

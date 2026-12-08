@@ -1,26 +1,15 @@
-// Sangam sign-in: a dark "confluence" panel (two rivers meeting) beside a light form.
+// Sangam sign-in: one light card — the UpperCrust wordmark, two lines, and the form.
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, CalendarCheck, Eye, EyeOff, KeyRound, LifeBuoy, Lock, PhoneCall, User } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Lock, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import Logo from '../components/layout/Logo';
 
-const POINTS = [
-  [PhoneCall, 'Know exactly who to call today, and why'],
-  [CalendarCheck, 'Meet every client, every quarter — on record'],
-  [LifeBuoy, 'Tickets to operations and colleagues, on time'],
-];
-
+// Two faint streams meeting — the confluence Sangam is named for.
 function Rivers() {
   return (
-    <svg className="lg-rivers" viewBox="0 0 560 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path d="M-20 80 C 160 120, 230 230, 300 360 S 360 560, 380 640" stroke="rgba(212,168,69,.35)" strokeWidth="2" />
-      <path d="M-20 80 C 160 120, 230 230, 300 360 S 360 560, 380 640" stroke="#d4a845" strokeWidth="2" className="flow" />
-      <path d="M600 60 C 440 130, 360 240, 300 360" stroke="rgba(111,165,151,.35)" strokeWidth="2" />
-      <path d="M600 60 C 440 130, 360 240, 300 360" stroke="#6fa597" strokeWidth="2" className="flow" />
-      <path d="M600 260 C 470 280, 380 310, 300 360" stroke="rgba(243,227,181,.22)" strokeWidth="1.5" />
-      <circle cx="300" cy="360" r="5" fill="#f0cf6c" />
-      <circle cx="300" cy="360" r="16" fill="none" stroke="rgba(240,207,108,.25)" />
+    <svg className="lg-rivers" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M-40 120 C 260 160, 420 300, 600 420 S 860 700, 900 860" />
+      <path d="M1240 90 C 980 160, 760 300, 600 420" />
     </svg>
   );
 }
@@ -48,21 +37,12 @@ export default function Login() {
 
   return (
     <div className="lg">
+      <Rivers />
       <div className="lg-card">
-        <div className="lg-left">
-          <Rivers />
-          <div className="lg-brand"><img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" style={{ width: 220 }} /></div>
-          <div>
-            <div className="lg-head">Where every client relationship <em>comes together.</em></div>
-            <ul className="lg-points">{POINTS.map(([Icon, t]) => <li key={t}><Icon />{t}</li>)}</ul>
-          </div>
-          <div className="lg-foot">Mutual fund distribution CRM · built on your NJ Business Insight data</div>
-        </div>
-        <div className="lg-right">
-          <form className="lg-form" onSubmit={submit} noValidate>
-            <div className="lg-app"><Logo size={34} /><span>Sangam</span></div>
-            <div className="lg-welcome">{setPw ? 'Set your password' : 'Sign in'}</div>
-            <div className="lg-hint">{setPw ? 'Choose a password only you know — at least 10 characters with letters and numbers.' : 'Use the username your admin gave you.'}</div>
+        <form className="lg-form" onSubmit={submit} noValidate>
+          <img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" className="lg-logo" />
+          <h1 className="lg-welcome">{setPw ? 'Set your password' : 'Welcome to Sangam'}</h1>
+          <p className="lg-hint">{setPw ? 'At least 10 characters, with letters and numbers.' : 'Every client, every product, one place.'}</p>
             {err && <div className="lg-err" role="alert"><AlertCircle size={16} />{err}</div>}
             {setPw ? (<>
               <label className="flbl" htmlFor="cur">Temporary password</label>
@@ -71,14 +51,13 @@ export default function Login() {
               <div className="lg-inp"><KeyRound /><input id="nxt" type={show ? 'text' : 'password'} autoComplete="new-password" value={form.next} onChange={set('next')} />{eye}</div>
             </>) : (<>
               <label className="flbl" htmlFor="u">Username</label>
-              <div className="lg-inp"><User /><input id="u" type="text" autoComplete="username" placeholder="e.g. manoj@uppercrustwealth.com" value={form.username} onChange={set('username')} autoFocus /></div>
+              <div className="lg-inp"><User /><input id="u" type="text" autoComplete="username" placeholder="name@uppercrustwealth.com" value={form.username} onChange={set('username')} autoFocus /></div>
               <label className="flbl" htmlFor="p">Password</label>
               <div className="lg-inp"><Lock /><input id="p" type={show ? 'text' : 'password'} autoComplete="current-password" value={form.password} onChange={set('password')} />{eye}</div>
             </>)}
             <button className="lg-btn" type="submit" disabled={busy}>{busy ? 'Please wait…' : setPw ? 'Save and continue' : 'Sign in'}{!busy && <ArrowRight size={17} />}</button>
-            <div className="lg-note">Forgot your password? Ask your admin to issue a new one.</div>
-          </form>
-        </div>
+          <div className="lg-note">Forgot your password? Ask your admin.</div>
+        </form>
       </div>
     </div>
   );
