@@ -15,7 +15,7 @@ const SOURCES = {
     WHERE r.created_at >= now() - make_interval(days => $1)`,
   ticket: `SELECT e.created_at AS at, 'ticket' AS kind, e.actor_id, e.event AS sub,
       t.number || ' ' || replace(e.event, '_', ' ') || coalesce(' → ' || replace(e.to_status, '_', ' '), '') || ' · ' || t.subject AS title,
-      i.name AS subject_name, '/tickets/' || t.id AS link
+      i.name AS subject_name, '/requests/' || t.id AS link
     FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id LEFT JOIN investors i ON i.id = t.investor_id
     WHERE e.created_at >= now() - make_interval(days => $1) AND e.event IN ('created','status','reopened','sla_breached','escalated','assigned')`,
   conversion: `SELECT o.closed_at AS at, 'conversion' AS kind, coalesce(o.closed_by, o.owner_user_id) AS actor_id,
