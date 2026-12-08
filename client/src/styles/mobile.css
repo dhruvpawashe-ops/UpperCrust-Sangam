@@ -1,4 +1,5 @@
 /* Phones and small tablets: medium sizes, one column, tables become cards, nothing overlaps. */
+.pg-acts { display: none; }
 .cc:has(.donut-row) .cc-wrap { height: auto !important; }
 .donut-row > .cc-wrap { height: 200px !important; }
 
@@ -15,7 +16,12 @@
   .pg-hdr-right { gap: 6px; }
   .hdr-btn { height: 36px; padding: 0 10px; } .hdr-btn.sq { width: 36px; }
   .btn.qa { width: 40px; padding: 0; } .btn.qa .lbl { display: none; }
-  .pg-hdr-right > .btn:not(.qa), .pg-hdr-right > select { display: none; }
+  .pg-hdr-right > .btn:not(.qa), .pg-hdr-right > select, .pg-hdr-right > .btn-wa { display: none; }
+  /* Page actions move under the header as a swipeable row, so nothing is lost on a phone. */
+  .pg-acts { display: flex; gap: 8px; overflow-x: auto; margin: -4px -12px 12px; padding: 2px 12px 4px; scrollbar-width: none; }
+  .pg-acts::-webkit-scrollbar { display: none; }
+  .pg-acts > * { flex: none; }
+  .pg-acts select { width: auto; }
 
   .cards, .cards.c4, .cards.c3 { gap: 10px; margin-bottom: 14px; }
   .kc { padding: 12px 14px; border-radius: 14px; }
@@ -58,4 +64,18 @@
   .kanban { grid-template-columns: repeat(6, 82vw); }
   .mdl { border-radius: 18px; } .mdl-hd { font-size: 19px; padding: 14px 16px 8px; } .mdl-bd { padding: 6px 16px 14px; }
   .drawer-t { font-size: 20px; }
+}
+
+/* Phones: stop iOS zooming into fields (it zooms anything under 16px) and the double-tap zoom on buttons. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { touch-action: manipulation; }
+@media (max-width: 700px) {
+  input, select, textarea, .lg-inp input { font-size: 16px !important; }
+}
+@media (max-width: 700px) {
+  /* Segment pickers never spill past the screen edge: they scroll sideways instead. */
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg > * { flex: none; }
+  .tbl-hd > *, .toolbar > * { min-width: 0; max-width: 100%; }
 }
