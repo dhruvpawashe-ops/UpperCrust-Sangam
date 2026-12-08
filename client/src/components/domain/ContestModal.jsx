@@ -39,7 +39,7 @@ export default function ContestModal({ metrics, onClose, onSaved }) {
         <div className="chips">{salesPeople.map((u) => (
           <label key={u.id} className="chip"><input type="checkbox" checked={who.includes(u.id)} onChange={() => setWho((w) => (w.includes(u.id) ? w.filter((x) => x !== u.id) : [...w, u.id]))} /><span>{u.full_name}</span></label>))}</div>
       </Field>
-      {m && ['sip_gross', 'lumpsum', 'net_sales', 'new_accounts', 'aum_growth'].includes(m.code) && <div className="notice">This measure comes from NJ reports — it updates each time a report is uploaded during the contest.</div>}
+      {m && ['sip_gross', 'sips_started', 'lumpsum', 'net_sales', 'new_accounts', 'aum_growth'].includes(m.code) && <div className="notice">This measure comes from NJ reports — it updates each time a report is uploaded during the contest.</div>}
     </Modal>
   );
 }
