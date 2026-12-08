@@ -4,16 +4,17 @@
 const db = require('../../db/pool');
 const B = require('../../config/business').lists;
 const { todayIST, addDays } = require('../../lib/dates');
-const { ownerScope } = require('./scope');
+const { ownerScope, hasPms } = require('./scope');
+const crypto = require('../../lib/crypto');
 
 const BASE = `FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id`;
 const COLS = `i.id, i.name, i.tier, h.name AS family, u.full_name AS rm_name, i.mf_aum, i.total_aum, i.live_sip, i.topup_sip,
-              i.latest_sip_date, i.equity_pct, i.equity_aum, i.total_investment, i.xirr, i.nj_age_years`;
+              i.latest_sip_date, i.equity_pct, i.equity_aum, i.total_investment, i.xirr, i.nj_age_years, i.mobile_enc`;
 
 // Each list: a filter on investors (i), how to sort, and the money figure that sizes it.
 const LISTS = {
   pms: {
-    where: () => `i.mf_aum >= ${B.pmsMinMfAum} AND i.total_aum <= i.mf_aum + 1`,
+    where: () => `i.mf_aum >= ${B.pmsMinMfAum} AND NOT ${hasPms('i')}`,
     order: 'i.mf_aum DESC', value: 'i.mf_aum',
   },
   stepup: {
@@ -63,7 +64,9 @@ async function counts(user, userId) {
 async function rows(kind, user, userId) {
   const { L, params, where, from } = build(kind, user, userId);
   const { rows: list } = await db.query(`SELECT ${COLS}${L.extra || ''} ${from} WHERE ${where} ORDER BY ${L.order} LIMIT 300`, params);
-  return { kind, rows: list, settings: B };
+  // Mobile is decrypted only for the RM's own list, so a WhatsApp draft can open straight to the client.
+  const out = list.map(({ mobile_enc: m, ...r }) => ({ ...r, mobile: m ? crypto.decrypt(m) : null }));
+  return { kind, rows: out, settings: B };
 }
 
 module.exports = { counts, rows, KINDS: Object.keys(LISTS) };

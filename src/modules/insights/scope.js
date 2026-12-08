@@ -32,4 +32,10 @@ async function lastTwoBatches() {
   return rows;
 }
 
-module.exports = { latestBatch, lastTwoBatches, ownerScope };
+// PMS held via NJ (total AUM above MF AUM) or recorded by the RM as a holding.
+const pmsHolding = (alias) => `(SELECT coalesce(sum(coalesce(x.current_value, x.invested)), 0) FROM holdings x
+  WHERE x.investor_id = ${alias}.id AND x.product_code = 'pms' AND x.status = 'active' AND x.deleted_at IS NULL)`;
+const hasPms = (alias) => `(${alias}.total_aum > ${alias}.mf_aum + 1 OR ${pmsHolding(alias)} > 0)`;
+const pmsAum = (alias) => `(greatest(${alias}.total_aum - ${alias}.mf_aum, 0) + ${pmsHolding(alias)})`;
+
+module.exports = { latestBatch, lastTwoBatches, ownerScope, hasPms, pmsAum };

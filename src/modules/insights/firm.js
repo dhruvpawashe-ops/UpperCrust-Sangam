@@ -4,7 +4,8 @@
 const db = require('../../db/pool');
 const B = require('../../config/business').lists;
 const { addDays } = require('../../lib/dates');
-const { latestBatch, lastTwoBatches } = require('./scope');
+const { latestBatch, lastTwoBatches, hasPms, pmsAum } = require('./scope');
+const { scores } = require('./score');
 
 const RMS = `SELECT u.id, u.full_name AS name, br.name AS branch FROM users u LEFT JOIN branches br ON br.id = u.branch_id
               WHERE u.is_active AND u.role IN ('rm', 'branch_manager')`;
@@ -13,7 +14,7 @@ const RMS = `SELECT u.id, u.full_name AS name, br.name AS branch FROM users u LE
 async function books() {
   const { rows } = await db.query(
     `WITH r AS (${RMS}),
-     ranked AS (SELECT i.owner_user_id, i.name, i.total_aum, i.mf_aum,
+     ranked AS (SELECT i.owner_user_id, i.name, i.total_aum, i.mf_aum, ${hasPms('i')} AS has_pms, ${pmsAum('i')} AS pms_val,
                        row_number() OVER (PARTITION BY i.owner_user_id ORDER BY i.total_aum DESC) AS rk
                   FROM investors i WHERE i.in_latest_feed AND i.owner_user_id IS NOT NULL)
      SELECT r.id, r.name, r.branch,
@@ -23,9 +24,9 @@ async function books() {
             count(k.*) FILTER (WHERE k.total_aum >= ${B.bigClient})::int AS big_clients,
             max(k.name) FILTER (WHERE k.rk = 1) AS largest_name,
             coalesce(max(k.total_aum) FILTER (WHERE k.rk = 1), 0) AS largest_aum,
-            count(k.*) FILTER (WHERE k.total_aum > k.mf_aum + 1)::int AS pms_clients,
-            coalesce(sum(k.total_aum - k.mf_aum) FILTER (WHERE k.total_aum > k.mf_aum + 1), 0) AS pms_aum,
-            count(k.*) FILTER (WHERE k.mf_aum >= ${B.pmsMinMfAum} AND k.total_aum <= k.mf_aum + 1)::int AS pms_prospects
+            count(k.*) FILTER (WHERE k.has_pms)::int AS pms_clients,
+            coalesce(sum(k.pms_val), 0) AS pms_aum,
+            count(k.*) FILTER (WHERE k.mf_aum >= ${B.pmsMinMfAum} AND NOT k.has_pms)::int AS pms_prospects
        FROM r LEFT JOIN ranked k ON k.owner_user_id = r.id
       GROUP BY r.id, r.name, r.branch ORDER BY aum DESC`);
   return rows.map((x) => {
@@ -100,7 +101,9 @@ async function bridge() {
 
 async function firm() {
   const batch = await latestBatch();
-  const [rms, vin, hl, br] = await Promise.all([books(), vintage(), health(batch), bridge()]);
+  const [list, vin, hl, br] = await Promise.all([books(), vintage(), health(batch), bridge()]);
+  const sc = await scores(list.map((r) => r.id));
+  const rms = list.map((r) => ({ ...r, health: sc[r.id] || null }));
   return { asOn: batch?.as_on_date || null, rms, vintage: vin, health: hl, bridge: br, settings: B };
 }
 

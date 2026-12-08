@@ -2,7 +2,7 @@
 // Book analytics straight from the latest NJ report: what each RM's book looks like today, how it
 // was built (SIP start dates, client start dates) and how RMs compare. One report is enough for all of it.
 const db = require('../../db/pool');
-const { latestBatch, ownerScope } = require('./scope');
+const { latestBatch, ownerScope, hasPms, pmsAum } = require('./scope');
 const { fyQuarter, fyStart, todayIST, addDays } = require('../../lib/dates');
 const { salesFy } = require('../../lib/salesFy');
 
@@ -104,8 +104,8 @@ async function leaderboard() {
               count(*) FILTER (WHERE s.latest_sip_date >= $3)::int AS sips_started_90,
               coalesce(sum(s.live_sip) FILTER (WHERE s.latest_sip_date >= $2), 0) AS sip_added_fy,
               count(*) FILTER (WHERE i.nj_start_date >= $2)::int AS new_clients_fy,
-              count(*) FILTER (WHERE s.total_aum > s.mf_aum + 1)::int AS pms_clients,
-              coalesce(sum(s.total_aum - s.mf_aum) FILTER (WHERE s.total_aum > s.mf_aum + 1), 0) AS pms_aum
+              count(*) FILTER (WHERE ${hasPms('i')})::int AS pms_clients,
+              coalesce(sum(${pmsAum('i')}), 0) AS pms_aum
          FROM investor_snapshots s JOIN investors i ON i.id = s.investor_id
         WHERE s.batch_id = $1 GROUP BY i.owner_user_id),
      crm AS (

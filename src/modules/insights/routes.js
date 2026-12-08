@@ -6,6 +6,8 @@ const { ah } = require('../../lib/http');
 const svc = require('./service');
 const lists = require('./lists');
 const { firm } = require('./firm');
+const { scores } = require('./score');
+const { ownerScope } = require('./scope');
 
 const who = z.object({ userId: uuid.optional() });
 
@@ -23,6 +25,14 @@ router.get('/lists/:kind', requirePerm('sales.work', 'analytics.team'), ah(async
   const { kind } = parse(z.object({ kind: z.enum(lists.KINDS) }), req.params);
   const { userId } = parse(who, req.query);
   res.json(await lists.rows(kind, req.user, userId));
+}));
+
+// One RM's book health score (an RM sees their own; leaders can pick anyone).
+router.get('/score', requirePerm('sales.work', 'analytics.team'), ah(async (req, res) => {
+  const { userId } = parse(who, req.query);
+  const id = userId || req.user.id;
+  ownerScope(req.user, id, []);
+  res.json((await scores([id]))[id] || null);
 }));
 
 router.get('/firm', requirePerm('analytics.team'), ah(async (req, res) => res.json(await firm())));
