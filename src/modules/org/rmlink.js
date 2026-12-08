@@ -6,6 +6,7 @@
 //   "Uppercrust Wealth Private Limited", "MyAdvisor Godhra Branch" → house accounts (no RM)
 const crypto = require('crypto');
 const pw = require('../auth/password');
+const business = require('../../config/business');
 
 const NOISE = new Set(['uppercrust', 'wealth', 'associates', 'associate']);
 const BRANCH_WORDS = { godhra: 'Godhra' };
@@ -32,11 +33,13 @@ async function ensureBranch(c, name) {
 }
 
 async function uniqueUsername(c, fullName) {
-  const base = words(fullName).join('.').slice(0, 36) || 'rm';
-  let u = base; let n = 2;
-  // eslint-disable-next-line no-await-in-loop
-  while ((await c.query('SELECT 1 FROM users WHERE lower(username) = $1', [u])).rowCount) u = `${base}${n++}`;
-  return u;
+  const w = words(fullName);
+  const at = `@${business.loginDomain}`;
+  const tries = [w[0], w.slice(0, 2).join('.'), w.join('.')].filter(Boolean).map((x) => `${x}${at}`);
+  const taken = async (u) => (await c.query('SELECT 1 FROM users WHERE lower(username) = $1', [u])).rowCount > 0;
+  for (const u of tries) if (!(await taken(u))) return u; // eslint-disable-line no-await-in-loop
+  let n = 2; while (await taken(`${w[0]}${n}${at}`)) n += 1; // eslint-disable-line no-await-in-loop
+  return `${w[0]}${n}${at}`;
 }
 
 /**

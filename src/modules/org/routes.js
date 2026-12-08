@@ -46,7 +46,7 @@ router.get('/users', adminOnly, ah(async (req, res) => {
 router.post('/users', adminOnly, ah(async (req, res) => {
   const data = parse(z.object({
     ...userBase,
-    username: z.string().trim().regex(/^[a-z0-9._-]{3,40}$/i, '3-40 letters, digits, . _ -'),
+    username: z.string().trim().regex(/^[a-z0-9._@-]{3,80}$/i, '3-80 letters, digits, . _ - @ (e.g. manoj@uppercrustwealth.com)'),
     tempPassword: z.string().min(10).max(100),
   }), req.body);
   res.status(201).json(await users.create(data, ctx(req)));
