@@ -41,7 +41,7 @@ async function create(user, d, ctx) {
       [d.title, d.description || null, d.metric, d.startDate, d.endDate, d.targetValue ?? null, d.prize || null, user.id]);
     await c.query('INSERT INTO contest_participants (contest_id, user_id) SELECT $1, unnest($2::uuid[])', [k.id, [...new Set(ids)]]);
     for (const uid of new Set(ids)) {
-      await notify(c, { userId: uid, type: 'contest', link: `#/contests/${k.id}`, dedupeKey: `contest:${k.id}`,
+      await notify(c, { userId: uid, type: 'contest', link: `/contests/${k.id}`, dedupeKey: `contest:${k.id}`,
         title: `New contest: ${k.title}`, body: `${metrics.METRICS[k.metric].label} · ${k.start_date} to ${k.end_date}${k.prize ? ` · Prize: ${k.prize}` : ''}` });
     }
     await audit(c, { ...ctx, action: 'create', entity: 'contest', entityId: k.id, after: { ...k, participants: ids.length } });
@@ -127,10 +127,10 @@ async function finish(id, actor, ctx = {}) {
     const winners = board.rows.filter((r) => r.rank === 1);
     const who = winners.map((w) => w.full_name).join(', ') || 'no one';
     for (const r of board.rows) {
-      await notify(c, { userId: r.id, type: 'contest', link: `#/contests/${id}`, dedupeKey: `contest-end:${id}`,
+      await notify(c, { userId: r.id, type: 'contest', link: `/contests/${id}`, dedupeKey: `contest-end:${id}`,
         title: `${k.title} has ended`, body: r.rank === 1 ? 'You won! 🏆' : `Winner: ${who}. You finished #${r.rank ?? '—'}.` });
     }
-    await notify(c, { userId: k.created_by, type: 'contest', link: `#/contests/${id}`, dedupeKey: `contest-end:${id}`,
+    await notify(c, { userId: k.created_by, type: 'contest', link: `/contests/${id}`, dedupeKey: `contest-end:${id}`,
       title: `${k.title} has ended`, body: `Winner: ${who}` });
     await audit(c, { ...ctx, actorId: actor || null, action: 'complete', entity: 'contest', entityId: id, after: { winners: who } });
     return { id, winners };
