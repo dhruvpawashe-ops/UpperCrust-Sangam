@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, HelpCircle, LogOut, Search, UserCog } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../lib/auth';
 import { roleName } from '../../lib/formatters';
 import { FEATURED, NAV, visible } from './nav';
-import Logo from './Logo';
 
 const KEY = 'sangam_closed_groups';
 
@@ -16,18 +16,23 @@ export default function Sidebar({ mobileOpen, onCloseMobile, onJump, onHelp }) {
   const navigate = useNavigate();
   const [closed, setClosed] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } });
   const toggle = (g) => setClosed((c) => { const n = { ...c, [g]: !c[g] }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  const [badges, setBadges] = useState({});
+  useEffect(() => {
+    const load = () => api.get('/api/tickets/summary').then((r) => setBadges({ tickets: r.for_me })).catch(() => {});
+    load(); const t = setInterval(load, 60_000); return () => clearInterval(t);
+  }, [location.pathname]);
   const go = (href) => { navigate(href); onCloseMobile?.(); };
   const active = (href) => location.pathname === href || location.pathname.startsWith(`${href}/`);
   const Item = ({ i }) => (
     <div className={`si${active(i.href) ? ' on' : ''}`} onClick={() => go(i.href)} role="link" tabIndex={0} title={i.hint}
       onKeyDown={(e) => { if (e.key === 'Enter') go(i.href); }}>
-      <i.icon /><span>{i.label}</span>{i.dot && <span className="si-dot" />}
+      <i.icon /><span>{i.label}</span>{i.dot && <span className="si-dot" />}{i.badge && badges[i.badge] > 0 && <span className="si-count">{badges[i.badge]}</span>}
     </div>
   );
 
   return (
     <aside className={`sb${mobileOpen ? ' open' : ''}`}>
-      <div className="sb-brand"><Logo /><div className="sb-word">Sangam<small>UpperCrust Wealth</small></div></div>
+      <div className="sb-brand"><img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" className="sb-logo" /><span className="sb-app">Sangam</span></div>
       <div className="sb-jump" onClick={onJump} role="button" tabIndex={0}><Search size={17} />Jump to…<kbd>Ctrl+K</kbd></div>
       <nav className="sb-nav">
         {FEATURED.filter((i) => visible(i, auth)).map((i) => <Item key={i.href} i={i} />)}

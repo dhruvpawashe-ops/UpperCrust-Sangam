@@ -5,10 +5,10 @@ import { Modal } from '../ui/Overlay';
 
 const RM = [
   ['/today', 'Start on Today', 'Your book, what changed in the latest NJ report, and the five things to do first.'],
-  ['/todo', 'Work your To-do', 'Sangam suggests calls from the NJ data (goal gaps, no SIP, SIP stopped). Log the call, then mark it Won or Lost.'],
+  ['/todo', 'Work your To-do', 'Sangam suggests calls from the NJ data (no SIP, SIP stopped, top-up due, ELSS not done, money redeemed). Log the call, then mark it Won or Lost.'],
   ['/reviews', 'Meet every client each quarter', 'Pick a client from “Still to meet”, record the meeting and tick which products they hold.'],
-  ['/requests', 'Send paperwork to operations', 'Raise a service request; you’ll see when ops picks it up and resolves it.'],
-  ['/growth', 'Watch your growth', 'Your numbers over any period, your monthly targets and live contests.'],
+  ['/requests', 'Raise and answer tickets', 'Send paperwork to operations or ask any colleague for help. Tickets sent to you show a count in the menu.'],
+  ['/growth', 'Watch your growth', 'Your whole book, sales, SIP starts and effort on one page — plus the leaderboard, targets and contests.'],
 ];
 const HEAD = [
   ['/command', 'Start on the Command centre', 'Firm AUM, review coverage, service desk health and live activity. Click any bar to drill into that RM.'],
@@ -19,7 +19,7 @@ const HEAD = [
 ];
 const OPS = [
   ['/today', 'Start on your queue', 'Requests assigned to you and anything close to its SLA.'],
-  ['/requests', 'Work service requests', 'Move each request along: Start work → Waiting on client/AMC → Resolve. The SLA clock pauses while waiting.'],
+  ['/requests', 'Work your tickets', 'Move each ticket along: Start work → Waiting → Resolve. The SLA clock pauses while waiting on the client.'],
   ['/data', 'Upload the NJ report', 'Weekly. Check that every line matches, then Commit.'],
 ];
 

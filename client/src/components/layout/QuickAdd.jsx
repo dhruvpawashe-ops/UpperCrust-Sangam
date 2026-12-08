@@ -38,12 +38,12 @@ export default function QuickAdd() {
     sales && ['review', CalendarCheck, 'Record a quarterly review'],
     ['task', ListChecks, 'New task'],
     sales && ['lead', Sparkles, 'New lead'],
-    can('tickets.raise') && ['ticket', LifeBuoy, 'Raise a service request'],
+    can('tickets.raise') && ['ticket', LifeBuoy, 'Raise a ticket'],
   ].filter(Boolean);
   const choose = (k) => { setOpen(false); setM({ k }); };
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <button className="btn btn-gold qa" onClick={() => setOpen((o) => !o)}><Plus />New</button>
+      <button className="btn btn-gold qa" onClick={() => setOpen((o) => !o)} aria-label="New"><Plus /><span className="lbl">New</span></button>
       {open && (
         <div className="notif" style={{ width: 280 }}>
           {items.map(([k, Icon, t]) => <div key={k} className="n" style={{ display: 'flex', gap: 10, alignItems: 'center' }} onClick={() => choose(k)}><Icon size={17} color="#8a6a14" />{t}</div>)}
