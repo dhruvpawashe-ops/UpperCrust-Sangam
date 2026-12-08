@@ -139,6 +139,14 @@ test('import: stage, reconcile, commit the real NJ report', { skip }, async () =
   const c = await call('admin', 'POST', `/api/imports/${st.body.id}/commit`);
   assert.equal(c.investors, 3633);
   assert.equal(c.created, 3633);
+  assert.ok(c.rmLinking.linked >= 15 && c.rmLinking.house === 2, `rm linking: ${JSON.stringify(c.rmLinking)}`);
+  const { rows: [own] } = await db.query(
+    `SELECT count(*) FILTER (WHERE owner_user_id IS NULL)::int AS house,
+            count(DISTINCT owner_user_id)::int AS rms FROM sangam.investors`);
+  assert.equal(own.house, 464 + 75, 'only firm and branch accounts stay unassigned');
+  const { rows: monika } = await db.query(
+    `SELECT DISTINCT user_id FROM sangam.rm_codes WHERE display_code IN ('Khandelwal Monika','Monika Khandelwal')`);
+  assert.equal(monika.length, 1, 'name variants merge into one RM');
   const { rows: [s] } = await db.query('SELECT sum(total_aum) AS aum, sum(live_sip) AS sip, count(*)::int AS n FROM sangam.investors WHERE in_latest_feed');
   assert.equal(Math.round(s.aum), 4521778949);
   assert.equal(Math.round(s.sip), 43465429);
