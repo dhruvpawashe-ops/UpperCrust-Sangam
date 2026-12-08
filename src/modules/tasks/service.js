@@ -56,7 +56,7 @@ async function create(user, d, ctx) {
   await audit(db, { ...ctx, action: 'create', entity: 'task', entityId: t.id, after: t });
   if (assignee !== user.id) {
     await require('../notifications/service').notify(db, { userId: assignee, type: 'task',
-      title: `New task from ${user.full_name}: ${t.title}`, link: '#/tasks' });
+      title: `New task from ${user.full_name}: ${t.title}`, link: '/tasks' });
   }
   return t;
 }
