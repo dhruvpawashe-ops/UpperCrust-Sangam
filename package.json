@@ -1,10 +1,12 @@
 {
   "name": "uppercrust-sangam",
   "version": "3.0.0",
-  "description": "Sangam — CRM, sales engine and service desk for UpperCrust Wealth MF distribution",
+  "description": "Sangam \u2014 CRM, sales engine and service desk for UpperCrust Wealth MF distribution",
   "main": "src/server.js",
   "scripts": {
+    "build": "npm --prefix client ci --include=dev && npm --prefix client run build",
     "start": "node src/server.js",
+    "dev:web": "npm --prefix client run dev",
     "migrate": "node scripts/migrate.js",
     "create-admin": "node scripts/create-admin.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
