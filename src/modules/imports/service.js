@@ -7,6 +7,7 @@ const parser = require('./parser');
 const matcher = require('./matcher');
 const diff = require('./diff');
 const engine = require('../opportunities/engine');
+const rmlink = require('../org/rmlink');
 const notify = require('../notifications/service');
 const { METRICS } = require('./fields');
 const { audit } = require('../../lib/audit');
@@ -42,8 +43,11 @@ async function stage({ buffer, fileName }, ctx) {
   const rows = parsed.rows || [];
   const summary = await buildPreview(rows, parsed);
   if (summary.unmappedCodes.length) {
-    warnings.push(`${summary.unmappedCodes.length} Partner/Employee code(s) are not linked to a user yet: `
-      + `${summary.unmappedCodes.map((u) => u.code).join(', ')}. Their investors will be unassigned until mapped.`);
+    summary.unmappedCodes.forEach((u) => { u.house = rmlink.analyse(u.code).house; });
+    const house = summary.unmappedCodes.filter((u) => u.house);
+    const people = summary.unmappedCodes.length - house.length;
+    warnings.push(`${summary.unmappedCodes.length} new Partner/Employee name(s) will be linked automatically on commit: `
+      + `${people} to an RM login (matched by name, or created)${house.length ? `, ${house.length} kept as house account(s): ${house.map((u) => u.code).join(', ')}` : ''}.`);
   }
   if (summary.duplicateIdentities) {
     warnings.push(`${summary.duplicateIdentities} investor(s) share the same name and group with another row; `
@@ -71,7 +75,7 @@ async function buildPreview(rows, parsed) {
     c.investors += 1; c.aum += r.total_aum; codes.set(r.rm_key, c);
   }
   const { rows: mapped } = await db.query(
-    'SELECT code FROM rm_codes WHERE user_id IS NOT NULL AND code = ANY($1)', [[...codes.keys()]]);
+    'SELECT code FROM rm_codes WHERE (user_id IS NOT NULL OR is_house) AND code = ANY($1)', [[...codes.keys()]]);
   const mappedSet = new Set(mapped.map((m) => m.code));
   const { rows: [known] } = await db.query(
     'SELECT count(DISTINCT base_key)::int AS n FROM investors WHERE base_key = ANY($1)', [rows.map((r) => r.base_key)]);
@@ -109,6 +113,7 @@ async function commit(batchId, ctx) {
        SELECT DISTINCT ON (x.code) x.code, x.display FROM jsonb_to_recordset($1::jsonb) AS x(code text, display text)
        ON CONFLICT (code) DO NOTHING`,
       [JSON.stringify(rows.map((r) => ({ code: r.rm_key, display: r.rm_code })))]);
+    const linking = await rmlink.autoLink(c);
     const { rows: codeRows } = await c.query(
       `SELECT r.code, r.user_id, u.branch_id FROM rm_codes r LEFT JOIN users u ON u.id = r.user_id`);
     const codeMap = new Map(codeRows.map((r) => [r.code, r]));
@@ -222,7 +227,7 @@ async function commit(batchId, ctx) {
     // 10. Opportunity engine
     const opp = await engine.sync(c, { asOn, batchId, events });
 
-    const stats = { investors: rows.length, created: inserts.length, updated: updates.length,
+    const stats = { investors: rows.length, created: inserts.length, updated: updates.length, rmLinking: linking,
       droppedFromFeed: dropped.length, events: events.length, opportunities: opp };
     await c.query(
       `UPDATE import_batches SET status = 'committed', committed_by = $2, committed_at = now(), staged_rows = NULL,
