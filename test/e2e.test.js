@@ -220,7 +220,7 @@ test('tickets: SLA lifecycle with pause, internal notes and RM confirmation', { 
   assert.equal(nope.status, 404, 'cannot raise for another RM\'s client');
 
   const t = await call('manoj', 'POST', '/api/tickets', { categoryId: red.id, subject: 'Redeem 2L for house', investorId: inv.id, amount: 200000 });
-  assert.match(t.number, /^SR-\d+$/);
+  assert.match(t.number, /^TKT-\d+$/);
   assert.equal(t.assigned_to, users.ops1.id, 'auto-assigned to ops executive');
   const hours = (new Date(t.due_at) - new Date(t.created_at)) / 3600000;
   assert.ok(Math.abs(hours - 24) < 0.01);
@@ -450,4 +450,45 @@ test('head: contests, performance horizons, activity feed', { skip }, async () =
   assert.ok((await call('head', 'GET', '/api/analytics/leaderboard')).rows.length >= 2);
   assert.ok((await call('head', 'GET', '/api/tickets?view=all')).length >= 1, 'head sees all tickets');
   await require('../src/jobs/tasks').closeContests();
+});
+
+test('tickets to a colleague, book insights and leaderboard', { skip }, async () => {
+  const cats = await call('manoj', 'GET', '/api/tickets/categories');
+  const general = cats.find((c) => c.code === 'general');
+  const noOwner = await call('manoj', 'POST', '/api/tickets', { categoryId: general.id, subject: 'Need help' }, { raw: true });
+  assert.equal(noOwner.status, 400, 'internal tickets need a named person');
+  const t = await call('manoj', 'POST', '/api/tickets', { categoryId: general.id, subject: 'Share last quarter deck', assigneeId: users.dhaval.id });
+  assert.equal(t.assigned_to, users.dhaval.id);
+  const sum = await call('dhaval', 'GET', '/api/tickets/summary');
+  assert.equal(sum.for_me, 1);
+  assert.ok((await call('dhaval', 'GET', '/api/tickets?mine=true')).some((x) => x.id === t.id), 'assignee sees it');
+  await call('dhaval', 'POST', `/api/tickets/${t.id}/transition`, { status: 'resolved', note: 'Sent on email' });
+  await call('dhaval', 'POST', `/api/tickets/${t.id}/assign`, { assigneeId: users.manoj.id }, { raw: true });
+
+  const book = await call('manoj', 'GET', '/api/insights/book');
+  assert.equal(book.totals.clients, 510);
+  assert.equal(book.batch.salesFy.label, 'FY 2025-26');
+  assert.equal(book.monthly.months.length, 13);
+  assert.equal(book.bands.aum.length, 7);
+  const other = await call('manoj', 'GET', `/api/insights/book?userId=${users.dhaval.id}`, undefined, { raw: true });
+  assert.equal(other.status, 403, 'RMs only see their own book');
+  const lb = await call('manoj', 'GET', '/api/insights/leaderboard');
+  assert.ok(lb.rows.length >= 2 && lb.rows.find((r) => r.id === users.manoj.id).clients === 510);
+});
+
+test('call lists and firm book health', { skip }, async () => {
+  const counts = await call('manoj', 'GET', '/api/insights/lists');
+  for (const k of ['pms', 'stepup', 'family', 'mix', 'loss']) assert.equal(typeof counts[k].n, 'number', k);
+  const pms = await call('manoj', 'GET', '/api/insights/lists/pms');
+  assert.equal(pms.rows.length, Math.min(counts.pms.n, 300));
+  assert.ok(pms.rows.every((r) => Number(r.mf_aum) >= pms.settings.pmsMinMfAum && Number(r.total_aum) <= Number(r.mf_aum) + 1));
+  assert.equal(new Set(pms.rows.map((r) => r.rm_name)).size, 1, 'RMs only get their own clients');
+  const loss = await call('manoj', 'GET', '/api/insights/lists/loss');
+  assert.ok(loss.rows.every((r) => Number(r.gain) < 0 || Number(r.xirr) < 0));
+  assert.equal((await call('manoj', 'GET', '/api/insights/lists/nope', undefined, { raw: true })).status, 400);
+  assert.equal((await call('manoj', 'GET', '/api/insights/firm', undefined, { raw: true })).status, 403, 'firm view is for leaders');
+  const firm = await call('admin', 'GET', '/api/insights/firm');
+  assert.ok(firm.rms.length >= 2 && firm.vintage.firm.length === 5);
+  assert.equal(typeof firm.health.stale_xirr, 'number');
+  if (firm.bridge) assert.ok(Array.isArray(firm.bridge.rows) && Array.isArray(firm.bridge.churn));
 });
