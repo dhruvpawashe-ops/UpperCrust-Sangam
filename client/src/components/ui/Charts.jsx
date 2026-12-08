@@ -4,20 +4,22 @@ import {
   Chart as ChartJS, ArcElement, BarElement, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend,
 } from 'chart.js';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
+import { C, FADED, PALETTE } from '../../lib/theme';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
 ChartJS.defaults.font.family = "'Jost', system-ui, sans-serif";
 ChartJS.defaults.font.size = 12;
-ChartJS.defaults.color = '#6b6250';
+ChartJS.defaults.color = C.muted;
 
-export const PALETTE = ['#b8912a', '#2e5e55', '#7a5228', '#6b4a8c', '#c8611b', '#3d7a68', '#2f5d8a', '#8a6a14', '#9c8f72', '#b3261e', '#7c8a2a', '#d9c08a'];
-export const GOLD = '#b8912a';
-export const INK = '#2e5e55';
-export const GREEN = '#2e9a64';
-export const RED = '#d0574e';
-export const MUTED = '#e4dac4';
+export { FADED, PALETTE };
+// Names kept for the charts already using them: GOLD is the main colour, INK the second.
+export const GOLD = C.primary;
+export const INK = C.accent;
+export const GREEN = C.good;
+export const RED = C.bad;
+export const MUTED = C.line;
 
-const tooltip = { backgroundColor: '#1e1a12', titleColor: '#f0cf6c', bodyColor: '#f4ead2', padding: 10, cornerRadius: 10, displayColors: false,
+const tooltip = { backgroundColor: C.ink, titleColor: C.accentSoft, bodyColor: '#eef4fa', padding: 10, cornerRadius: 10, displayColors: false,
   titleFont: { weight: '600' }, bodyFont: { size: 13 } };
 const pick = (onPick, labels) => (onPick ? { onClick: (_, els) => { if (els.length) onPick(els[0].index, labels[els[0].index]); },
   onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; } } : {});
@@ -48,10 +50,18 @@ export function ChartCard({ title, sub, icon: Icon, tone = '', right, height = 2
   );
 }
 
+// Long category names are cut with an ellipsis (full name stays in the tooltip) so they never run off the card.
+const shortLabel = (max) => function short(v) {
+  const l = String(this.getLabelForValue(v) ?? '');
+  return l.length > max ? `${l.slice(0, max - 1)}…` : l;
+};
+const phone = () => typeof window !== 'undefined' && window.innerWidth < 700;
+
 export function BarChart({ labels, values, datasets, horizontal, format = (v) => v, onPick, colors, stacked }) {
   const ds = datasets || [{ data: values, backgroundColor: colors || GOLD }];
   const whole = ds.every((d) => d.data.every((v) => Number.isInteger(Number(v) || 0)));
-  const valueTicks = { callback: (v) => format(v), ...(whole ? { precision: 0 } : {}) };
+  const valueTicks = { callback: (v) => format(v), maxRotation: 0, autoSkipPadding: 14, ...(whole ? { precision: 0 } : {}) };
+  const catTicks = { autoSkip: false, font: { weight: '500' }, callback: shortLabel(phone() ? 14 : horizontal ? 24 : 12) };
   const radius = stacked ? 6 : 10;
   return (
     <Bar data={{ labels, datasets: ds.map((d) => ({ borderRadius: radius, borderSkipped: false, maxBarThickness: horizontal ? 22 : 46, categoryPercentage: 0.7,
@@ -61,8 +71,8 @@ export function BarChart({ labels, values, datasets, horizontal, format = (v) =>
         plugins: { legend: { display: ds.length > 1, position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 14 } },
           tooltip: { ...tooltip, displayColors: ds.length > 1, callbacks: { label: (c) => `${ds.length > 1 ? `${c.dataset.label}: ` : ''}${format(c.raw)}` } } },
         scales: {
-          x: { stacked, border: { display: false }, grid: { display: horizontal, color: 'rgba(120,100,60,.08)' }, ticks: horizontal ? valueTicks : { autoSkip: false, maxRotation: 35, font: { weight: '500' } } },
-          y: { stacked, border: { display: false }, grid: { display: !horizontal, color: 'rgba(120,100,60,.08)' }, ticks: horizontal ? { autoSkip: false, font: { weight: '500' } } : valueTicks },
+          x: { stacked, border: { display: false }, grid: { display: horizontal, color: 'rgba(30,70,110,.07)' }, ticks: horizontal ? valueTicks : { ...catTicks, maxRotation: 35 } },
+          y: { stacked, border: { display: false }, grid: { display: !horizontal, color: 'rgba(30,70,110,.07)' }, ticks: horizontal ? catTicks : valueTicks },
         },
       }} />
   );
@@ -105,7 +115,7 @@ export function LineChart({ labels, series, format = (v) => v, rightFormat }) {
           tooltip: { ...tooltip, displayColors: true, callbacks: { label: (c) => `${c.dataset.label}: ${(two && c.datasetIndex ? rightFormat : format)(c.raw)}` } } },
         scales: {
           x: { border: { display: false }, grid: { display: false } },
-          y: { border: { display: false }, grid: { color: 'rgba(120,100,60,.08)' }, ticks: { callback: (v) => format(v) } },
+          y: { border: { display: false }, grid: { color: 'rgba(30,70,110,.07)' }, ticks: { callback: (v) => format(v) } },
           ...(two ? { y1: { position: 'right', border: { display: false }, grid: { display: false }, ticks: { callback: (v) => rightFormat(v) } } } : {}),
         },
       }} />

@@ -1,5 +1,5 @@
 // Saarthi-style table (.tbl / .tbl-hd / .tbl-inner) with client-side sorting.
-// cols: [{ key, label, render(row), align: 'r', sort: true | fn(row) }]
+// cols: [{ key, label, render(row), align: 'r', sort: true | fn(row), nowrap: true }]
 import { useMemo, useState } from 'react';
 
 export default function DataTable({ title, sub, actions, cols, rows, onRowClick, rowClass, empty = 'Nothing to show yet.',
@@ -24,6 +24,12 @@ export default function DataTable({ title, sub, actions, cols, rows, onRowClick,
     setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key: c.key, dir: 'desc' }));
   };
 
+  // On phones each row becomes a card: the first labelled column is its title, unlabelled cells before it
+  // (priority dots, badges) sit in the corner, and every other cell is a label · value line.
+  const titleIdx = Math.max(0, cols.findIndex((c) => typeof c.label === 'string' && c.label));
+  const cellClass = (c, k) => [c.align === 'r' ? 'num-cell' : '', k === titleIdx ? 'td-title' : '', k < titleIdx ? 'td-lead' : '',
+    k > titleIdx && !c.label ? 'td-act' : '', c.nowrap ? 'nw' : ''].filter(Boolean).join(' ');
+
   return (
     <div className="tbl" style={flush ? { marginBottom: 0 } : undefined}>
       {(title || actions) && (
@@ -43,9 +49,9 @@ export default function DataTable({ title, sub, actions, cols, rows, onRowClick,
             <tbody>{sorted.map((r, i) => (
               <tr key={r.id || i} className={`${onRowClick ? 'tr-c' : ''} ${rowClass ? rowClass(r) : ''}`}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}>
-                {cols.map((c) => (
-                  <td key={c.key || c.label} data-label={typeof c.label === 'string' ? c.label : ''} className={c.align === 'r' ? 'num-cell' : ''} style={{ textAlign: c.align === 'r' ? 'right' : 'left' }}>
-                    {c.render ? c.render(r) : r[c.key]}
+                {cols.map((c, k) => (
+                  <td key={c.key || c.label} data-label={typeof c.label === 'string' ? c.label : ''} className={cellClass(c, k)} style={{ textAlign: c.align === 'r' ? 'right' : 'left' }}>
+                    <div className="td-v">{c.render ? c.render(r) : r[c.key]}</div>
                   </td>))}
               </tr>))}</tbody>
           </table>

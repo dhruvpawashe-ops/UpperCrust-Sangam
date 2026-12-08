@@ -2,7 +2,7 @@
 import { Info, Inbox } from 'lucide-react';
 import { label } from '../../lib/formatters';
 
-const TIER = { platinum: 'bdg-plat', gold: 'bdg-gold', silver: 'bdg-gray', bronze: 'bdg-gray', dormant: 'bdg-red' };
+const TIER = { platinum: 'bdg-plat', gold: 'bdg-tgold', silver: 'bdg-silver', bronze: 'bdg-bronze', dormant: 'bdg-red' };
 export const Tier = ({ t }) => (t ? <span className={`bdg ${TIER[t] || 'bdg-gray'}`}>{label(t)}</span> : null);
 
 const STATUS = {
@@ -17,7 +17,7 @@ export const Dot = ({ p }) => <span className={`pdot p${p}`} title={['', 'Urgent
 
 export function Progress({ value, tone }) {
   const v = Math.max(0, Math.min(100, value ?? 0));
-  const color = tone || (value >= 100 ? 'linear-gradient(90deg,#3aa26c,#1f7a4d)' : value < 35 ? 'linear-gradient(90deg,#e07a6f,#b3261e)' : 'linear-gradient(90deg,#e0bd5c,#a27e1e)');
+  const color = tone || (value >= 100 ? 'linear-gradient(90deg,#3aa26c,#1f7a4d)' : value < 35 ? 'linear-gradient(90deg,#e07a6f,#b3261e)' : 'linear-gradient(90deg,#7fb2dc,#2f7bb4)');
   return <div className="pb"><div className="pt"><div className="pf" style={{ width: `${v}%`, background: color }} /></div><span className="pb-v">{value === null || value === undefined ? '—' : `${Math.round(value)}%`}</span></div>;
 }
 
