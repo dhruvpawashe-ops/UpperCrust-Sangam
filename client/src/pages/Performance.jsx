@@ -3,7 +3,7 @@ import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import { ChartCard, BarChart, LineChart, GOLD, INK } from '../components/ui/Charts';
-import { Progress, Seg, Select } from '../components/ui/bits';
+import { Notice, Progress, Seg, Select } from '../components/ui/bits';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -11,6 +11,15 @@ import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { cr, fc, fdate, num } from '../lib/formatters';
 import { HORIZONS } from '../lib/labels';
+
+const NJ_SUB = { net_sales: 'this FY, as per the NJ report', lumpsum: 'this FY, as per the NJ report', sips_started: 'clients whose latest SIP began in this period', new_accounts: 'clients who joined NJ in this period' };
+
+function basisNote(b, missing) {
+  const later = missing.length ? ` Still to come after the next weekly upload: ${missing.join(', ')}.` : '';
+  if (!b) return `NJ figures need an NJ report dated inside or after this period.${later}`;
+  if (!b.single) return `NJ figures compare the reports of ${fdate(b.startDate)} and ${fdate(b.endDate)} — the closest uploads to this period.`;
+  return `NJ figures are read from the report of ${fdate(b.endDate)}${b.fyFigures ? ' — net sales are financial-year-to-date' : ''}.${later}`;
+}
 
 const show = (m, v) => (v === null || v === undefined ? '—' : m.money ? fc(v) : num(v));
 
@@ -26,8 +35,12 @@ export default function Performance() {
   const who = f.userId || user.id;
   const myTargets = targets.data?.rows.find((r) => r.userId === who);
   const mine = (contests.data?.contests || []).filter((c) => c.phase === 'running' && (c.me || f.userId));
-  const money = data?.metrics.filter((m) => m.money) || [];
-  const counts = data?.metrics.filter((m) => !m.money) || [];
+  const money = data?.metrics.filter((m) => m.money && m.value !== null) || [];
+  const twoReports = !!data?.basis && !data.basis.single;
+  const shown = data?.metrics.filter((m) => m.value !== null) || [];
+  const missing = data?.metrics.filter((m) => m.value === null).map((m) => m.label.replace(/ \(.*\)/, '')) || [];
+  const counts = data?.metrics.filter((m) => m.source === 'crm') || [];
+  const book = data?.trend?.[data.trend.length - 1];
 
   return (
     <AppShell title={data ? (data.user.id === user.id ? 'My performance' : `Performance · ${data.user.full_name}`) : 'My performance'}
@@ -38,21 +51,28 @@ export default function Performance() {
         {isManager() && <Select value={f.userId} onChange={(v) => set({ userId: v })} blank="Me" options={salesPeople.map((u) => [u.id, u.full_name])} />}
       </div>
       {!ready ? <div className="notice">Pick a start and end date.</div> : !data ? <Spinner /> : (<>
-        {data.basis && <div className="notice">NJ-based figures compare reports of {fdate(data.basis.from)} and {fdate(data.basis.to)} — the closest uploads to this period.</div>}
-        {!data.basis && <div className="notice">NJ-based measures (SIPs, lumpsum, AUM growth, new accounts) need two NJ reports inside the period. Activity measures are live.</div>}
+        <Notice>{basisNote(data.basis, missing)}</Notice>
+        {!twoReports && book && (
+          <div className="cards c4">
+            <KPICard label="My book (AUM)" value={fc(book.aum)} sub={`as of ${fdate(book.as_on_date)}`} variant="gold" />
+            <KPICard label="Live SIP" value={fc(book.sip)} sub="per month" variant="grn" />
+            <KPICard label="Clients" value={num(book.clients)} />
+            <KPICard label="Activity this period" value={num(counts.reduce((t, m) => t + (m.value || 0), 0))} sub="reviews, calls and meetings logged" variant="amb" />
+          </div>
+        )}
         <div className="cards">
-          {data.metrics.slice(0, 10).map((m) => {
+          {shown.map((m) => {
             const d = m.value !== null && m.previous !== null ? m.value - m.previous : null;
             return <KPICard key={m.metric} label={m.label} value={show(m, m.value)}
-              variant={d === null ? '' : d > 0 ? 'grn' : d < 0 ? 'red' : ''}
-              sub={<>{d === null ? 'prev —' : `${d >= 0 ? '▲' : '▼'} ${show(m, Math.abs(d))} vs prev`}{m.rank ? ` · #${m.rank} of ${m.of}` : ''}</>} />;
+              variant={d === null || !d ? '' : d > 0 ? 'grn' : 'red'}
+              sub={<>{d === null ? (m.source === 'nj' ? NJ_SUB[m.metric] || 'from the NJ report' : 'previous —') : d === 0 ? 'same as previous period' : `${d > 0 ? '▲' : '▼'} ${show(m, Math.abs(d))} vs previous`}{m.rank ? ` · #${m.rank} of ${m.of}` : ''}</>} />;
           })}
         </div>
-        <div className="g2" style={{ marginBottom: 14 }}>
-          <ChartCard title="Money measures vs team average (₹ L)" height={240}>
+        <div className={money.length ? 'g2' : ''} style={{ marginBottom: 14 }}>
+          {money.length > 0 && <ChartCard title="Money measures vs team average (₹ L)" height={240}>
             {money.every((m) => m.value === null) ? <div className="empty-sm">Fills in once two NJ reports fall inside this period.</div> : <BarChart labels={money.map((m) => m.label.replace(/ \(.*\)/, ''))} format={(v) => `₹${Number(v).toFixed(1)} L`}
               datasets={[{ label: data.user.full_name.split(' ')[0], data: money.map((m) => (m.value ?? 0) / 1e5), backgroundColor: GOLD }, { label: 'Team average', data: money.map((m) => (m.teamAvg ?? 0) / 1e5), backgroundColor: 'rgba(48,44,34,.35)' }]} />}
-          </ChartCard>
+          </ChartCard>}
           <ChartCard title="Activity measures vs team average" height={240}>
             <BarChart labels={counts.map((m) => m.label.replace(/ \(.*\)/, ''))} format={num}
               datasets={[{ label: data.user.full_name.split(' ')[0], data: counts.map((m) => m.value ?? 0), backgroundColor: GOLD }, { label: 'Team average', data: counts.map((m) => m.teamAvg ?? 0), backgroundColor: 'rgba(48,44,34,.35)' }]} />

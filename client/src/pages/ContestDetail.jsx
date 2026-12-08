@@ -38,7 +38,7 @@ export default function ContestDetail() {
         <KPICard label={data.me ? 'You' : 'Target per RM'} value={data.me ? `#${data.me.rank ?? '—'}` : v(c.target_value)} sub={data.me ? v(data.me.value) : ''} variant="amb" />
       </div>
       {c.description && <div className="notice">{c.description}</div>}
-      {data.basis && <div className="small muted" style={{ marginBottom: 8 }}>NJ figures compare reports of {fdate(data.basis.from)} and {fdate(data.basis.to)}.</div>}
+      {data.basis && <div className="small muted" style={{ marginBottom: 8 }}>{data.basis.single ? `NJ figures read from the report of ${fdate(data.basis.endDate)}.` : `NJ figures compare the reports of ${fdate(data.basis.startDate)} and ${fdate(data.basis.endDate)}.`}</div>}
       {rows.every((r) => r.value === null) && <div className="notice">No scores yet. {c.metric_label} comes from the NJ report — the leaderboard fills in when the next report inside the contest window is uploaded.</div>}
       <div className="g21">
         <ChartCard title="Leaderboard · click a bar for details" height={Math.max(240, rows.length * 28)}>
