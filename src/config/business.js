@@ -1,6 +1,9 @@
 'use strict';
 // Business rules in one place. Change thresholds here, not inside services.
 module.exports = Object.freeze({
+  // New logins are firstname@<domain> (firstname.lastname@ if the first name is taken).
+  loginDomain: 'uppercrustwealth.com',
+
   // Client tiers by Total AUM (MF + PMS), ₹
   tiers: [
     { code: 'platinum', min: 1_00_00_000, reviewEveryDays: 90 },   // must also be met every quarter
