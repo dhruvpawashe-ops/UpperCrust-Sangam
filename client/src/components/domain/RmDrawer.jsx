@@ -47,11 +47,11 @@ export default function RmDrawer({ rm, onClose }) {
         <div className="tbl"><div className="tbl-inner"><table>
           <thead><tr><th>Measure</th><th style={{ textAlign: 'right' }}>Value</th><th style={{ textAlign: 'right' }}>Previous</th><th style={{ textAlign: 'right' }}>Team avg</th><th style={{ textAlign: 'right' }}>Rank</th></tr></thead>
           <tbody>{data.metrics.map((m) => (
-            <tr key={m.metric}><td>{m.label}</td>
-              <td className="num-cell" style={{ textAlign: 'right' }}>{m.value === null ? '—' : m.money ? fc(m.value) : num(m.value)}</td>
-              <td className="num-cell muted" style={{ textAlign: 'right' }}>{m.previous === null ? '—' : m.money ? fc(m.previous) : num(m.previous)}</td>
-              <td className="num-cell muted" style={{ textAlign: 'right' }}>{m.teamAvg === null ? '—' : m.money ? fc(m.teamAvg) : num(m.teamAvg)}</td>
-              <td className="num-cell" style={{ textAlign: 'right' }}>{m.rank ? `#${m.rank}/${m.of}` : '—'}</td></tr>))}</tbody>
+            <tr key={m.metric}><td className="td-title"><div className="td-v">{m.label}</div></td>
+              <td className="num-cell" data-label="Value" style={{ textAlign: 'right' }}><div className="td-v">{m.value === null ? '—' : m.money ? fc(m.value) : num(m.value)}</div></td>
+              <td className="num-cell muted" data-label="Previous" style={{ textAlign: 'right' }}><div className="td-v">{m.previous === null ? '—' : m.money ? fc(m.previous) : num(m.previous)}</div></td>
+              <td className="num-cell muted" data-label="Team avg" style={{ textAlign: 'right' }}><div className="td-v">{m.teamAvg === null ? '—' : m.money ? fc(m.teamAvg) : num(m.teamAvg)}</div></td>
+              <td className="num-cell" data-label="Rank" style={{ textAlign: 'right' }}><div className="td-v">{m.rank ? `#${m.rank}/${m.of}` : '—'}</div></td></tr>))}</tbody>
         </table></div></div>
         {data.trend.length > 0 && (
           <ChartCard title="Book across NJ reports" height={180}>

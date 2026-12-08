@@ -58,7 +58,7 @@ export default function HoldingModal({ investor, holding, onClose, onSaved }) {
       {f.productCode && (<>
         <div className="row2">
           {fields.map((k) => (
-            <Field key={k} label={lbl(k)[0]} hint={lbl(k)[1]}>
+            <Field key={k} label={lbl(k)[0]} hint={lbl(k)[1] || undefined}>
               {k === 'premiumFreq' ? <Select value={f.premiumFreq || ''} onChange={set('premiumFreq')} options={FREQ} />
                 : k === 'provider' && PROVIDERS[f.productCode] ? (<>
                   <input type="text" list="hold-prov" value={f.provider || ''} onChange={set('provider')} />
