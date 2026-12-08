@@ -3,6 +3,7 @@ import { Layers, PieChart, TrendingUp, Wallet, Hourglass } from 'lucide-react';
 import { ChartCard, BarChart, DonutChart, GOLD, GREEN, INK, PALETTE, RED } from '../ui/Charts';
 import { label, num, TIER_ORDER } from '../../lib/formatters';
 import { TIER_COLORS } from '../../lib/labels';
+import { C } from '../../lib/theme';
 
 const cr = (v) => `₹${(Number(v) / 1e7).toFixed(2)} Cr`;
 
@@ -21,7 +22,7 @@ export default function BookShape({ b, onTier }) {
     </div>
     <div className="g3">
       <ChartCard title="Returns (XIRR)" sub="Clients by return band" icon={TrendingUp} tone="grn" height={220}>
-        <BarChart labels={B.xirr.map((x) => x.label)} values={B.xirr.map((x) => x.n)} format={num} colors={[RED, '#c8611b', '#b8912a', '#3d7a68', GREEN, '#1f5c3c']} />
+        <BarChart labels={B.xirr.map((x) => x.label)} values={B.xirr.map((x) => x.n)} format={num} colors={[RED, C.accent, C.accentSoft, C.primarySoft, C.primary, GREEN]} />
       </ChartCard>
       <ChartCard title="SIP size" sub="Clients by monthly SIP" icon={PieChart} height={220}>
         <BarChart labels={B.sip.map((x) => x.label)} values={B.sip.map((x) => x.n)} format={num} colors={PALETTE} />
@@ -31,7 +32,7 @@ export default function BookShape({ b, onTier }) {
       </ChartCard>
     </div>
     <ChartCard title="Equity allocation" sub={`Clients by equity share of their MF holdings · AUM ${B.equity.map((x) => `${x.label}: ${cr(x.aum)}`).join(' · ')}`} height={160}>
-      <BarChart horizontal labels={B.equity.map((x) => x.label)} values={B.equity.map((x) => x.n)} format={num} colors={['#9c8f72', '#7a5228', '#b8912a', '#2e5e55']} />
+      <BarChart horizontal labels={B.equity.map((x) => x.label)} values={B.equity.map((x) => x.n)} format={num} colors={['#c9d6e3', C.primarySoft, C.primary, C.primaryDeep]} />
     </ChartCard>
   </>);
 }
