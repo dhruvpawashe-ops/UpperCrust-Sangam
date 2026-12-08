@@ -165,7 +165,7 @@ async function create(user, d, ctx) {
     const { rows: [mgr] } = await c.query('SELECT manager_id FROM users WHERE id = $1', [user.id]);
     const unhappy = answers.satisfaction && answers.satisfaction <= RULES.unhappyAtOrBelow;
     if (mgr?.manager_id && (unhappy || answers.concerns)) {
-      await notify(c, { userId: mgr.manager_id, type: 'review', link: `#/reviews/${rev.id}`,
+      await notify(c, { userId: mgr.manager_id, type: 'review', link: `/reviews/${rev.id}`,
         title: `${unhappy ? 'Unhappy client' : 'Client raised a concern'}: ${full.name}`,
         body: `${user.full_name}'s review${unhappy ? ` — satisfaction ${answers.satisfaction}/5` : ''}${answers.concerns ? ` — "${String(answers.concerns).slice(0, 100)}"` : ''}` });
     }
@@ -241,7 +241,7 @@ async function verify(user, id, { status, note }, ctx) {
       WHERE id = $1 RETURNING id, rm_user_id, investor_id`, [id, status, note || null, user.id]);
   if (!r) throw notFound('Review not found');
   if (status === 'flagged') {
-    await notify(db, { userId: r.rm_user_id, type: 'review', link: `#/reviews/${id}`,
+    await notify(db, { userId: r.rm_user_id, type: 'review', link: `/reviews/${id}`,
       title: 'A quarterly review of yours was flagged', body: note });
   }
   await audit(db, { ...ctx, action: `review_${status}`, entity: 'quarterly_review', entityId: id, after: { note } });
