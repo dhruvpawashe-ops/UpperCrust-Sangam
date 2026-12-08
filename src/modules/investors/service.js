@@ -69,7 +69,7 @@ async function get360(user, id) {
     db.query(`SELECT id, name, total_aum, live_sip, tier FROM investors
                WHERE household_id = $1 AND in_latest_feed ORDER BY total_aum DESC`, [inv.household_id]),
     db.query(`SELECT id, type, kind, title, detail, potential_value, priority, status, due_date, created_at, closed_at,
-                     closed_reason FROM opportunities WHERE investor_id = $1 ORDER BY status IN ('open','in_progress') DESC,
+                     closed_reason FROM opportunities WHERE investor_id = $1 AND type NOT LIKE 'NEED_GAP%' ORDER BY status IN ('open','in_progress') DESC,
                      created_at DESC LIMIT 50`, [id]),
     db.query(`SELECT a.id, a.type, a.subject, a.notes, a.outcome, a.amount_committed, a.occurred_at, u.full_name AS by
                 FROM activities a JOIN users u ON u.id = a.created_by WHERE a.investor_id = $1
