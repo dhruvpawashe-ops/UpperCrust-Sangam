@@ -29,7 +29,7 @@ function UserModal({ user, branches, managers, onClose, onSaved }) {
     <Modal title={user ? `Edit · ${user.full_name}` : 'Add a person'} onClose={onClose} wide
       footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-gold" onClick={save}>Save</button></>}>
       <div className="g3">
-        {!user && <Field label="Username"><input type="text" value={f.username} onChange={set('username')} placeholder="first.last" /></Field>}
+        {!user && <Field label="Username"><input type="text" value={f.username} onChange={set('username')} placeholder="name@uppercrustwealth.com" /></Field>}
         <Field label="Full name"><input type="text" value={f.fullName} onChange={set('fullName')} /></Field>
         <Field label="Role"><Select value={f.role} onChange={set('role')} options={ROLES.map((r) => [r, roleName(r)])} /></Field>
         <Field label="Branch"><Select value={f.branchId} onChange={set('branchId')} blank="—" options={branches.map((b) => [String(b.id), b.name])} /></Field>
