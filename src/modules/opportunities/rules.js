@@ -11,20 +11,7 @@ const byValue = (v, hi, mid) => (v >= hi ? 1 : v >= mid ? 2 : 3);
 // Condition-based rules: re-evaluated on every import / daily run.
 // When a condition stops being true, the open opportunity is closed automatically.
 const CONDITION_RULES = [
-  {
-    type: 'NEED_GAP_LUMPSUM', kind: 'sales',
-    test: (i) => i.lumpsum_gap > 0,
-    build: (i) => ({ title: `Lumpsum need gap ${inr(i.lumpsum_gap)}`, value: i.lumpsum_gap,
-      detail: `${i.needs_with_gap} mapped goal(s) under-funded. Pitch lumpsum / STP to close the gap.`,
-      priority: byValue(i.lumpsum_gap, 50_00_000, 10_00_000) }),
-  },
-  {
-    type: 'NEED_GAP_SIP', kind: 'sales',
-    test: (i) => i.sip_gap > 0,
-    build: (i) => ({ title: `SIP need gap ${inr(i.sip_gap)}`, value: i.sip_gap,
-      detail: 'NJ goal plan shows a SIP shortfall. Propose a new SIP or a top-up.',
-      priority: byValue(i.sip_gap, 1_00_000, 25_000) }),
-  },
+  // NJ goal-gap figures are left out on purpose: goals are often entered loosely, so they are not a reliable call list.
   {
     type: 'NO_SIP', kind: 'sales',
     outcome: (i) => (i.live_sip > 0 ? 'converted' : 'expired'),
@@ -58,8 +45,8 @@ const CONDITION_RULES = [
     type: 'WIN_BACK', kind: 'sales',
     outcome: (i) => (i.mf_aum > 0 ? 'converted' : 'expired'),
     test: (i) => i.mf_aum <= 0 && i.net_sales_fy < 0,
-    build: (i) => ({ title: 'Client exited this FY — win back', value: Math.abs(i.net_sales_fy),
-      detail: `Fully redeemed (${inr(Math.abs(i.net_sales_fy))} net outflow this FY). Understand why and re-engage.`,
+    build: (i) => ({ title: 'Client fully redeemed — win back', value: Math.abs(i.net_sales_fy),
+      detail: `No MF holdings left (${inr(Math.abs(i.net_sales_fy))} net outflow in the report's FY). Understand why and re-engage.`,
       priority: byValue(Math.abs(i.net_sales_fy), 10_00_000, 2_00_000) }),
   },
   {
