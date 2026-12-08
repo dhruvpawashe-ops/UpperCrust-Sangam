@@ -15,7 +15,6 @@ async function list(user, f) {
   const w = [scopeSql(user, params)];
   const statuses = f.status === 'closed' ? ['converted', 'lost', 'expired', 'dismissed'] : ['open', 'in_progress'];
   params.push(statuses); w.push(`o.status = ANY($${params.length})`);
-  if (f.type) { params.push(f.type); w.push(`o.type = $${params.length}`); }
   if (f.kind) { params.push(f.kind); w.push(`o.kind = $${params.length}`); }
   if (f.priority) { params.push(f.priority); w.push(`o.priority = $${params.length}`); }
   if (f.ownerId) { params.push(f.ownerId); w.push(`o.owner_user_id = $${params.length}`); }
@@ -23,14 +22,18 @@ async function list(user, f) {
   if (f.untouched) w.push('o.first_action_at IS NULL');
   const from = `FROM opportunities o JOIN investors i ON i.id = o.investor_id
                 LEFT JOIN users ou ON ou.id = o.owner_user_id`;
+  // The type breakdown ignores the type filter so the chart keeps every bar while one is selected.
+  const whereAllTypes = w.join(' AND ');
+  if (f.type) { params.push(f.type); w.push(`o.type = $${params.length}`); }
   const where = w.join(' AND ');
   const { rows: [agg] } = await db.query(
     `SELECT count(*)::int AS total, coalesce(sum(o.potential_value),0) AS value,
-            count(*) FILTER (WHERE o.due_date < current_date AND o.status IN ('open','in_progress'))::int AS overdue
+            count(*) FILTER (WHERE o.due_date < current_date AND o.status IN ('open','in_progress'))::int AS overdue,
+            count(*) FILTER (WHERE o.first_action_at IS NULL)::int AS untouched
        ${from} WHERE ${where}`, params);
   const { rows: byType } = await db.query(
     `SELECT o.type, o.kind, count(*)::int AS n, coalesce(sum(o.potential_value),0) AS value
-       ${from} WHERE ${where} GROUP BY o.type, o.kind ORDER BY n DESC`, params);
+       ${from} WHERE ${whereAllTypes} GROUP BY o.type, o.kind ORDER BY n DESC`, f.type ? params.slice(0, -1) : params);
   params.push(f.pageSize, (f.page - 1) * f.pageSize);
   const { rows } = await db.query(
     `SELECT o.id, o.type, o.kind, o.title, o.detail, o.potential_value, o.priority, o.status, o.due_date,
