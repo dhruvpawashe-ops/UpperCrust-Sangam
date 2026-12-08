@@ -81,7 +81,7 @@ async function create(user, d, ctx) {
     await logEvent(c, t.id, user.id, 'created', null, 'open', { slaHours });
     if (assignee) {
       await logEvent(c, t.id, null, 'auto_assigned', null, null, { to: assignee });
-      await notify(c, { userId: assignee, type: 'ticket', link: `#/tickets/${t.id}`,
+      await notify(c, { userId: assignee, type: 'ticket', link: `/tickets/${t.id}`,
         title: `${t.number} assigned to you: ${cat.name}`, body: `${t.subject} · due in ${slaHours}h` });
     }
     await audit(c, { ...ctx, action: 'create', entity: 'ticket', entityId: t.id, after: { number: t.number, category: cat.code } });
@@ -168,7 +168,7 @@ async function transition(user, id, { status, note }, ctx) {
     }
     const tell = status === 'resolved' ? [t.raised_by, t.rm_user_id] : reopen ? [t.assigned_to] : [];
     for (const uid of new Set(tell.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `#/tickets/${id}`,
+      await notify(c, { userId: uid, type: 'ticket', link: `/tickets/${id}`,
         title: `${t.number} ${reopen ? 'reopened' : 'resolved'}: ${t.subject}`, body: note || null });
     }
     await audit(c, { ...ctx, action: 'transition', entity: 'ticket', entityId: id, before: { status: t.status }, after: { status } });
@@ -184,7 +184,7 @@ async function assign(user, id, assigneeId, ctx) {
     if (!a || !OPS.includes(a.role)) throw badRequest('Tickets can only be assigned to operations staff');
     await c.query('UPDATE tickets SET assigned_to = $2, updated_at = now() WHERE id = $1', [id, assigneeId]);
     await logEvent(c, id, user.id, 'assigned', null, null, { from: t.assigned_to, to: assigneeId });
-    await notify(c, { userId: assigneeId, type: 'ticket', link: `#/tickets/${id}`, title: `${t.number} assigned to you`, body: t.subject });
+    await notify(c, { userId: assigneeId, type: 'ticket', link: `/tickets/${id}`, title: `${t.number} assigned to you`, body: t.subject });
     await audit(c, { ...ctx, action: 'assign', entity: 'ticket', entityId: id, before: { assigned_to: t.assigned_to }, after: { assigned_to: assigneeId } });
   });
 }
@@ -203,7 +203,7 @@ async function comment(user, id, { body, isInternal }, ctx) {
     await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [id]);
     const recipients = internal ? [t.assigned_to] : [t.assigned_to, t.raised_by, t.rm_user_id];
     for (const uid of new Set(recipients.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `#/tickets/${id}`, title: `New comment on ${t.number}`, body: body.slice(0, 140) });
+      await notify(c, { userId: uid, type: 'ticket', link: `/tickets/${id}`, title: `New comment on ${t.number}`, body: body.slice(0, 140) });
     }
     await audit(c, { ...ctx, action: 'comment', entity: 'ticket', entityId: id });
     return cm;
