@@ -32,13 +32,13 @@ export default function InvestorDrawer({ id, onClose, onChanged }) {
         {can('sales.work') && <button className="btn btn-ghost btn-xs" onClick={() => setModal('log')}><PhoneCall />Log call</button>}
         {can('sales.work') && <button className="btn btn-ghost btn-xs" onClick={() => nav(`/reviews/new/${id}`)}><CalendarCheck />Record review</button>}
         <button className="btn btn-ghost btn-xs" onClick={() => setModal('task')}><ListChecks />Task</button>
-        {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal('ticket')}><LifeBuoy />Service request</button>}
+        {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal('ticket')}><LifeBuoy />Raise ticket</button>}
       </div>
       <div className="cards c4" style={{ marginBottom: 12 }}>
         <div className="kc gold"><div className="kc-lbl">AUM</div><div className="kc-val">{fc(i.total_aum)}</div><div className="kc-sub">Equity {pct(i.equity_pct, 0)}</div></div>
         <div className="kc grn"><div className="kc-lbl">Live SIP</div><div className="kc-val">{fc(i.live_sip)}</div></div>
         <div className="kc"><div className="kc-lbl">XIRR</div><div className="kc-val">{pct(i.xirr, 1)}</div><div className="kc-sub">Net sales FY {fc(i.net_sales_fy)}</div></div>
-        <div className="kc amb"><div className="kc-lbl">Goal gap</div><div className="kc-val">{fc(i.lumpsum_gap)}</div><div className="kc-sub">SIP gap {fc(i.sip_gap)}</div></div>
+        <div className="kc amb"><div className="kc-lbl">Gain</div><div className="kc-val">{fc(i.mf_aum - i.total_investment)}</div><div className="kc-sub">on {fc(i.total_investment)}</div></div>
       </div>
       {data.history.length > 1 && (
         <ChartCard title="AUM across NJ reports" height={150}>
