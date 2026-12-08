@@ -1,5 +1,6 @@
 'use strict';
-// Operations service desk: every client request is a ticket with an owner, an SLA and a full history.
+// Ticketing: anyone can raise a ticket to operations (auto-assigned) or to a named colleague.
+// Every ticket has one owner, an SLA and a full history; the assignee sees it in their queue.
 const db = require('../../db/pool');
 const { can } = require('../../middleware/rbac');
 const { assertInvestorAccess } = require('../investors/access');
@@ -23,10 +24,11 @@ function visibility(user, params) {
   if (can(user, 'tickets.view_all') || OPS.includes(user.role) || user.role === 'admin') return 'TRUE';
   if (user.role === 'branch_manager') {
     params.push(user.branch_id);
-    return `(ru.branch_id = $${params.length} OR rb.branch_id = $${params.length})`;
+    params.push(user.id);
+    return `(ru.branch_id = $${params.length - 1} OR rb.branch_id = $${params.length - 1} OR t.assigned_to = $${params.length})`;
   }
   params.push(user.id);
-  return `(t.rm_user_id = $${params.length} OR t.raised_by = $${params.length})`;
+  return `(t.rm_user_id = $${params.length} OR t.raised_by = $${params.length} OR t.assigned_to = $${params.length})`;
 }
 
 const BASE = `FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
@@ -70,19 +72,29 @@ async function create(user, d, ctx) {
     }
     const priority = d.priority || cat.default_priority;
     const slaHours = priority === 'critical' ? Math.max(4, Math.ceil(cat.sla_hours / 2)) : cat.sla_hours;
-    const assignee = await pickAssignee(c);
+    let assignee = null;
+    if (d.assigneeId) {
+      const { rows: [a] } = await c.query('SELECT id FROM users WHERE id = $1 AND is_active', [d.assigneeId]);
+      if (!a) throw badRequest('That person is not an active user');
+      if (a.id === user.id) throw badRequest('Pick someone other than yourself');
+      assignee = a.id;
+    } else if (cat.audience === 'anyone') {
+      throw badRequest('Choose who this ticket is for');
+    } else {
+      assignee = await pickAssignee(c);
+    }
     const { rows: [t] } = await c.query(
       `INSERT INTO tickets (number, category_id, subject, description, priority, investor_id, rm_user_id, raised_by,
                             assigned_to, amount, amc, folio, scheme, due_at)
-       VALUES ('SR-' || nextval('ticket_number_seq'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now() + make_interval(hours => $13::int))
+       VALUES ('TKT-' || nextval('ticket_number_seq'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now() + make_interval(hours => $13::int))
        RETURNING *`,
       [cat.id, d.subject, d.description || null, priority, d.investorId || null, rmUserId, user.id, assignee,
        d.amount ?? null, d.amc || null, d.folio || null, d.scheme || null, slaHours]);
     await logEvent(c, t.id, user.id, 'created', null, 'open', { slaHours });
     if (assignee) {
-      await logEvent(c, t.id, null, 'auto_assigned', null, null, { to: assignee });
-      await notify(c, { userId: assignee, type: 'ticket', link: `/tickets/${t.id}`,
-        title: `${t.number} assigned to you: ${cat.name}`, body: `${t.subject} · due in ${slaHours}h` });
+      await logEvent(c, t.id, d.assigneeId ? user.id : null, d.assigneeId ? 'assigned' : 'auto_assigned', null, null, { to: assignee });
+      await notify(c, { userId: assignee, type: 'ticket', link: `/requests/${t.id}`,
+        title: `${t.number} for you from ${user.full_name || 'a colleague'}: ${cat.name}`, body: `${t.subject} · due in ${slaHours}h` });
     }
     await audit(c, { ...ctx, action: 'create', entity: 'ticket', entityId: t.id, after: { number: t.number, category: cat.code } });
     return t;
@@ -168,7 +180,7 @@ async function transition(user, id, { status, note }, ctx) {
     }
     const tell = status === 'resolved' ? [t.raised_by, t.rm_user_id] : reopen ? [t.assigned_to] : [];
     for (const uid of new Set(tell.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `/tickets/${id}`,
+      await notify(c, { userId: uid, type: 'ticket', link: `/requests/${id}`,
         title: `${t.number} ${reopen ? 'reopened' : 'resolved'}: ${t.subject}`, body: note || null });
     }
     await audit(c, { ...ctx, action: 'transition', entity: 'ticket', entityId: id, before: { status: t.status }, after: { status } });
@@ -176,17 +188,29 @@ async function transition(user, id, { status, note }, ctx) {
   });
 }
 
+// Reassign: the current owner can hand a ticket on; ops managers and admins can move any ticket.
 async function assign(user, id, assigneeId, ctx) {
   return db.tx(async (c) => {
     const t = await getVisible(user, id, c);
     if (!ACTIVE.includes(t.status)) throw badRequest('Only active tickets can be reassigned');
-    const { rows: [a] } = await c.query('SELECT id, role FROM users WHERE id = $1 AND is_active', [assigneeId]);
-    if (!a || !OPS.includes(a.role)) throw badRequest('Tickets can only be assigned to operations staff');
+    if (t.assigned_to !== user.id && !can(user, 'tickets.assign')) throw forbidden('Only the current owner or an ops manager can reassign');
+    const { rows: [a] } = await c.query('SELECT id FROM users WHERE id = $1 AND is_active', [assigneeId]);
+    if (!a) throw badRequest('That person is not an active user');
     await c.query('UPDATE tickets SET assigned_to = $2, updated_at = now() WHERE id = $1', [id, assigneeId]);
     await logEvent(c, id, user.id, 'assigned', null, null, { from: t.assigned_to, to: assigneeId });
-    await notify(c, { userId: assigneeId, type: 'ticket', link: `/tickets/${id}`, title: `${t.number} assigned to you`, body: t.subject });
+    await notify(c, { userId: assigneeId, type: 'ticket', link: `/requests/${id}`, title: `${t.number} passed to you`, body: t.subject });
     await audit(c, { ...ctx, action: 'assign', entity: 'ticket', entityId: id, before: { assigned_to: t.assigned_to }, after: { assigned_to: assigneeId } });
   });
+}
+
+// Counts for the sidebar badge and home page.
+async function summary(user) {
+  const { rows: [r] } = await db.query(
+    `SELECT count(*) FILTER (WHERE assigned_to = $1)::int AS for_me,
+            count(*) FILTER (WHERE assigned_to = $1 AND (sla_breached OR due_at < now()))::int AS for_me_late,
+            count(*) FILTER (WHERE raised_by = $1)::int AS raised_open
+       FROM tickets WHERE status = ANY($2)`, [user.id, ACTIVE]);
+  return r;
 }
 
 async function comment(user, id, { body, isInternal }, ctx) {
@@ -203,7 +227,7 @@ async function comment(user, id, { body, isInternal }, ctx) {
     await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [id]);
     const recipients = internal ? [t.assigned_to] : [t.assigned_to, t.raised_by, t.rm_user_id];
     for (const uid of new Set(recipients.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `/tickets/${id}`, title: `New comment on ${t.number}`, body: body.slice(0, 140) });
+      await notify(c, { userId: uid, type: 'ticket', link: `/requests/${id}`, title: `New comment on ${t.number}`, body: body.slice(0, 140) });
     }
     await audit(c, { ...ctx, action: 'comment', entity: 'ticket', entityId: id });
     return cm;
@@ -211,7 +235,7 @@ async function comment(user, id, { body, isInternal }, ctx) {
 }
 
 async function categories(includeInactive) {
-  return (await db.query('SELECT * FROM ticket_categories WHERE $1 OR is_active ORDER BY name', [!!includeInactive])).rows;
+  return (await db.query('SELECT * FROM ticket_categories WHERE $1 OR is_active ORDER BY audience DESC, name', [!!includeInactive])).rows;
 }
 
 async function updateCategory(id, d, ctx) {
@@ -226,4 +250,4 @@ async function updateCategory(id, d, ctx) {
   return after;
 }
 
-module.exports = { create, list, detail, transition, assign, comment, categories, updateCategory, ACTIVE };
+module.exports = { create, list, detail, transition, assign, summary, comment, categories, updateCategory, ACTIVE };

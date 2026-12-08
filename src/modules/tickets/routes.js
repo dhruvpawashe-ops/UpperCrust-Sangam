@@ -29,10 +29,12 @@ router.post('/', requirePerm('tickets.raise'), ah(async (req, res) => {
   const d = parse(z.object({
     categoryId: z.number().int(), subject: text(200).min(3), description: text(5000).optional(), priority: PRI.optional(),
     investorId: optUuid, amount: money.optional(), amc: text(100).optional(), folio: text(40).optional(),
-    scheme: text(200).optional(),
+    scheme: text(200).optional(), assigneeId: optUuid,
   }), req.body);
   res.status(201).json(await svc.create(req.user, d, ctx(req)));
 }));
+
+router.get('/summary', ah(async (req, res) => res.json(await svc.summary(req.user))));
 
 router.get('/:id', ah(async (req, res) => res.json(await svc.detail(req.user, parse(uuid, req.params.id)))));
 
@@ -44,7 +46,7 @@ router.post('/:id/transition', ah(async (req, res) => {
   res.json(await svc.transition(req.user, parse(uuid, req.params.id), d, ctx(req)));
 }));
 
-router.post('/:id/assign', requirePerm('tickets.assign'), ah(async (req, res) => {
+router.post('/:id/assign', ah(async (req, res) => {
   const { assigneeId } = parse(z.object({ assigneeId: uuid }), req.body);
   await svc.assign(req.user, parse(uuid, req.params.id), assigneeId, ctx(req));
   res.json({ ok: true });
