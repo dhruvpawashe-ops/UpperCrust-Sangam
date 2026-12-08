@@ -15,6 +15,8 @@ async function main() {
   auth.init(cfg);
   authService.init(cfg);
   await migrate(pool);
+  const linked = await db.tx((c) => require('./modules/org/rmlink').autoLink(c));
+  if (linked.linked || linked.house) console.log(`[rm-link] linked ${linked.linked} NJ names (${linked.created} new RM logins), ${linked.house} house accounts`);
   const app = createApp(cfg);
   const server = app.listen(cfg.port, () => console.log(`Sangam v3 listening on :${cfg.port}`));
   if (cfg.runJobs) scheduler.start();
