@@ -72,9 +72,9 @@ export default function People({ branches }) {
       rows={data} initialSort={{ key: 'auto_created', dir: 'desc' }}
       cols={[
         { key: 'full_name', label: 'Name', sort: true, render: (u) => <><b>{u.full_name}</b> {u.auto_created && <span className="bdg bdg-amb">needs password</span>}<div className="small muted">@{u.username}</div></> },
-        { key: 'role', label: 'Role', sort: true, render: (u) => roleName(u.role) },
+        { key: 'role', label: 'Role', sort: true, nowrap: true, render: (u) => roleName(u.role) },
         { key: 'branch_name', label: 'Branch', sort: true }, { key: 'manager_name', label: 'Reports to' },
-        { key: 'last_login_at', label: 'Last sign-in', render: (u) => ago(u.last_login_at) },
+        { key: 'last_login_at', label: 'Last sign-in', nowrap: true, render: (u) => ago(u.last_login_at) },
         { key: 'is_active', label: '', render: (u) => (u.is_active ? (u.must_change_password ? <Status s="pending" text="first sign-in" /> : <Status s="live" text="active" />) : <Status s="cancelled" text="inactive" />) },
         { key: 'auto_created', label: '', sort: true, render: (u) => (
           <div style={{ display: 'flex', gap: 4 }}>
