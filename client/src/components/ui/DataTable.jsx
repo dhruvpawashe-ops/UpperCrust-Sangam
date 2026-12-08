@@ -44,7 +44,7 @@ export default function DataTable({ title, sub, actions, cols, rows, onRowClick,
               <tr key={r.id || i} className={`${onRowClick ? 'tr-c' : ''} ${rowClass ? rowClass(r) : ''}`}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}>
                 {cols.map((c) => (
-                  <td key={c.key || c.label} className={c.align === 'r' ? 'num-cell' : ''} style={{ textAlign: c.align === 'r' ? 'right' : 'left' }}>
+                  <td key={c.key || c.label} data-label={typeof c.label === 'string' ? c.label : ''} className={c.align === 'r' ? 'num-cell' : ''} style={{ textAlign: c.align === 'r' ? 'right' : 'left' }}>
                     {c.render ? c.render(r) : r[c.key]}
                   </td>))}
               </tr>))}</tbody>
