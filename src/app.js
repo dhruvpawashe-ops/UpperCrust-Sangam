@@ -51,6 +51,7 @@ function createApp(cfg) {
   api.use('/performance', require('./modules/performance/routes'));
   api.use('/head', require('./modules/head/routes'));
   api.use('/insights', require('./modules/insights/routes'));
+  api.use('/holdings', require('./modules/holdings/routes'));
   api.use('/analytics', require('./modules/analytics/routes'));
   api.use('/notifications', require('./modules/notifications/routes'));
   api.use('/audit', require('./modules/audit/routes'));
