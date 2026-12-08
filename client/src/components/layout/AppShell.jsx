@@ -18,7 +18,7 @@ export default function AppShell({ title, subtitle, actions, children }) {
   const embedded = useContext(Embedded);
   if (embedded) {
     return (<>
-      {actions && <div className="toolbar" style={{ justifyContent: 'flex-end' }}>{actions}</div>}
+      {actions && <div className="toolbar emb-acts">{actions}</div>}
       {children}
     </>);
   }

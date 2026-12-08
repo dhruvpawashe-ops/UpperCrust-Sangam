@@ -46,7 +46,7 @@ export default function QuickAdd() {
       <button className="btn btn-gold qa" onClick={() => setOpen((o) => !o)} aria-label="New"><Plus /><span className="lbl">New</span></button>
       {open && (
         <div className="notif" style={{ width: 280 }}>
-          {items.map(([k, Icon, t]) => <div key={k} className="n" style={{ display: 'flex', gap: 10, alignItems: 'center' }} onClick={() => choose(k)}><Icon size={17} color="#8a6a14" />{t}</div>)}
+          {items.map(([k, Icon, t]) => <div key={k} className="n" style={{ display: 'flex', gap: 10, alignItems: 'center' }} onClick={() => choose(k)}><Icon size={17} color="var(--gold)" />{t}</div>)}
         </div>
       )}
       {m?.k === 'log' && !m.inv && <PickClient title="Log a call or meeting" onClose={() => setM(null)} onPick={(inv) => setM({ k: 'log', inv })} />}

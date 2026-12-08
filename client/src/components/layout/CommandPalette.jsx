@@ -36,7 +36,7 @@ export default function CommandPalette({ onClose }) {
   return (
     <div className="cmdk-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="cmdk" role="dialog" aria-label="Jump to">
-        <div className="cmdk-in"><Search size={19} color="#8a6a14" />
+        <div className="cmdk-in"><Search size={19} color="var(--gold)" />
           <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={key} placeholder="Type a page or a client's name…" /></div>
         <div className="cmdk-list">
           {pages.length > 0 && <div className="cmdk-sec">Pages</div>}
