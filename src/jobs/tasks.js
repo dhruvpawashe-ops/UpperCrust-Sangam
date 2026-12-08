@@ -15,9 +15,9 @@ async function ticketSla() {
       RETURNING id, number, subject, assigned_to`);
   for (const t of breached) {
     await db.query(`INSERT INTO ticket_events (ticket_id, event, meta) VALUES ($1,'sla_breached','{}')`, [t.id]);
-    await notify(db, { userId: t.assigned_to, type: 'sla', link: `#/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
+    await notify(db, { userId: t.assigned_to, type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
       title: `SLA breached: ${t.number}`, body: t.subject });
-    await toRoles(db, ['ops_manager'], { type: 'sla', link: `#/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
+    await toRoles(db, ['ops_manager'], { type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla1:${t.id}`,
       title: `SLA breached: ${t.number}`, body: t.subject });
   }
   const { rows: lvl2 } = await db.query(
@@ -29,7 +29,7 @@ async function ticketSla() {
       RETURNING t.id, t.number, t.subject`, [B.tickets.escalateLevel2AtSlaMultiple]);
   for (const t of lvl2) {
     await db.query(`INSERT INTO ticket_events (ticket_id, event, meta) VALUES ($1,'escalated','{"level":2}')`, [t.id]);
-    await toRoles(db, ['admin'], { type: 'sla', link: `#/tickets/${t.id}`, dedupeKey: `sla2:${t.id}`,
+    await toRoles(db, ['admin'], { type: 'sla', link: `/tickets/${t.id}`, dedupeKey: `sla2:${t.id}`,
       title: `Escalation: ${t.number} is at 2× SLA`, body: t.subject });
   }
   return { breached: breached.length, escalated: lvl2.length };
@@ -54,7 +54,7 @@ async function overdueTasks() {
     `SELECT t.id, t.title, t.assigned_to FROM tasks t
       WHERE t.status IN ('open','in_progress') AND t.due_at < now()`);
   for (const t of due) {
-    await notify(db, { userId: t.assigned_to, type: 'task', link: '#/tasks', dedupeKey: `task_overdue:${t.id}:${today}`,
+    await notify(db, { userId: t.assigned_to, type: 'task', link: '/tasks', dedupeKey: `task_overdue:${t.id}:${today}`,
       title: `Overdue: ${t.title}` });
   }
   const { rows: esc } = await db.query(
@@ -63,7 +63,7 @@ async function overdueTasks() {
         AND t.due_at < now() - make_interval(hours => $1) AND u.manager_id IS NOT NULL
       RETURNING t.id, t.title, u.full_name, u.manager_id`, [B.tasks.escalateAfterHours]);
   for (const t of esc) {
-    await notify(db, { userId: t.manager_id, type: 'escalation', link: '#/tasks', dedupeKey: `task_esc:${t.id}`,
+    await notify(db, { userId: t.manager_id, type: 'escalation', link: '/tasks', dedupeKey: `task_esc:${t.id}`,
       title: `${t.full_name} has an overdue task`, body: t.title });
   }
   return { reminded: due.length, escalated: esc.length };
@@ -100,7 +100,7 @@ async function dailyDigest() {
        FROM users u WHERE u.is_active AND u.role IN ('rm','branch_manager')`);
   for (const r of rows) {
     if (!r.tasks && !r.hot && !r.leads) continue;
-    await notify(db, { userId: r.id, type: 'digest', link: '#/', dedupeKey: `digest:${today}`,
+    await notify(db, { userId: r.id, type: 'digest', link: '/today', dedupeKey: `digest:${today}`,
       title: 'Your day', body: `${r.tasks} task(s) due · ${r.hot} high-priority opportunities · ${r.leads} lead follow-up(s)` });
   }
   return { users: rows.length };
@@ -119,10 +119,10 @@ async function quarterlyCoverageReminder() {
       WHERE u.is_active GROUP BY u.id`, [q.code]);
   for (const r of rows.filter((x) => x.pending > 0)) {
     const body = `${r.pending} of ${r.clients} clients not met yet in ${q.label}. Quarter ends ${q.end}.`;
-    await notify(db, { userId: r.id, type: 'review', link: '#/reviews', dedupeKey: `qrem:${q.code}:${today}`,
+    await notify(db, { userId: r.id, type: 'review', link: '/reviews', dedupeKey: `qrem:${q.code}:${today}`,
       title: 'Quarterly reviews pending', body });
     if (r.manager_id) {
-      await notify(db, { userId: r.manager_id, type: 'review', link: '#/reviews', dedupeKey: `qrem:${q.code}:${today}:${r.id}`,
+      await notify(db, { userId: r.manager_id, type: 'review', link: '/reviews', dedupeKey: `qrem:${q.code}:${today}:${r.id}`,
         title: `${r.full_name}: quarterly reviews pending`, body });
     }
   }
