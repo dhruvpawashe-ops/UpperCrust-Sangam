@@ -492,3 +492,41 @@ test('call lists and firm book health', { skip }, async () => {
   assert.equal(typeof firm.health.stale_xirr, 'number');
   if (firm.bridge) assert.ok(Array.isArray(firm.bridge.rows) && Array.isArray(firm.bridge.churn));
 });
+
+test('holdings, wealth card and book health score', { skip }, async () => {
+  const { rows } = await call('manoj', 'GET', '/api/insights/lists/pms');
+  const id = rows[0].id;
+  const fd = await call('manoj', 'POST', `/api/holdings/investor/${id}`, { productCode: 'fixed_deposit', provider: 'Test Bank', reference: 'FD123456', invested: 1000000, currentValue: 1100000, rate: 7.5, maturityDate: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), throughUs: true, status: 'active' });
+  await call('manoj', 'POST', `/api/holdings/investor/${id}`, { productCode: 'life_insurance', provider: 'Test Life', sumAssured: 10000000, premium: 20000, premiumFreq: 'yearly', throughUs: true, status: 'active' });
+  await call('manoj', 'POST', `/api/holdings/investor/${id}`, { productCode: 'pms', provider: 'UpperCrust', invested: 5000000, currentValue: 5500000, throughUs: true, status: 'active' });
+  const bad = await call('manoj', 'POST', `/api/holdings/investor/${id}`, { productCode: 'fixed_deposit', startDate: '2026-05-01', maturityDate: '2026-01-01' }, { raw: true });
+  assert.equal(bad.status, 400, 'maturity before start is rejected');
+
+  const card = await call('manoj', 'GET', `/api/holdings/card/investor/${id}`);
+  assert.equal(card.holdings.length, 3);
+  assert.equal(card.classes.find((c) => c.name === 'Fixed income').value, 1100000);
+  assert.equal(card.cover.find((c) => c.name === 'Life cover').value, 10000000);
+  assert.ok(Math.abs(card.wealth - (card.mf.value + 1100000 + 5500000)) < 1, 'insurance cover is not wealth');
+  const held = await call('manoj', 'GET', `/api/holdings/investor/${id}`);
+  assert.equal(held.find((h) => h.id === fd.id).reference, 'FD123456');
+  assert.equal(held.find((h) => h.id === fd.id).reference_last4, '3456');
+
+  const pms = await call('manoj', 'GET', '/api/insights/lists/pms');
+  assert.ok(!pms.rows.some((r) => r.id === id), 'a recorded PMS removes the client from PMS prospects');
+  const due = await call('manoj', 'GET', '/api/holdings/due');
+  assert.ok(due.some((d) => d.id === fd.id && d.event === 'Matures'));
+  const x = await call('manoj', 'GET', `/api/investors/${id}`);
+  assert.equal(x.products.find((p) => p.code === 'fixed_deposit').holds, true, 'holding marks the product as held');
+
+  // Another RM can't see or touch it.
+  assert.equal((await call('dhaval', 'GET', `/api/holdings/card/investor/${id}`, undefined, { raw: true })).status, 404);
+  assert.equal((await call('dhaval', 'DELETE', `/api/holdings/${fd.id}`, undefined, { raw: true })).status, 404);
+  await call('manoj', 'DELETE', `/api/holdings/${fd.id}`);
+  assert.equal((await call('manoj', 'GET', `/api/holdings/card/investor/${id}`)).holdings.length, 2);
+
+  const score = await call('manoj', 'GET', '/api/insights/score');
+  assert.ok(score.score >= 0 && score.score <= 100 && score.parts.length === 5);
+  assert.equal(score.parts.reduce((a, p) => a + p.points, 0), score.score);
+  const firm = await call('admin', 'GET', '/api/insights/firm');
+  assert.ok(firm.rms.some((r) => r.health && r.health.score === score.score));
+});
