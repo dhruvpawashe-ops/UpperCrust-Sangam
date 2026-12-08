@@ -2,8 +2,10 @@
 // One place that answers "how much did each person do between two dates?".
 // Used by targets, contests and the performance page so the numbers always agree.
 //
-// Money metrics come from NJ snapshots: the baseline is the last report before `from`
+// NJ metrics, when two reports bracket the period: the baseline is the last report before `from`
 // (or the first report inside the period), compared with the last report on or before `to`.
+// With only one report there is still a lot in it: FY-to-date sales columns, each client's latest
+// SIP start date and implied NJ start date. Those fill what they can; the rest stays null.
 // Activity metrics come from Sangam's own records within [from, to].
 const db = require('../../db/pool');
 const { fyStart } = require('../../lib/dates');
@@ -15,6 +17,7 @@ const METRICS = Object.freeze({
   net_sales:     { label: 'Net sales (₹)',            money: true, source: 'nj' },
   aum_growth:    { label: 'AUM growth (₹)',           money: true, source: 'nj' },
   new_accounts:  { label: 'New accounts',             money: false, source: 'nj' },
+  sips_started:  { label: 'SIPs started (clients)',   money: false, source: 'nj' },
   reviews:       { label: 'Quarterly reviews held',   money: false, source: 'crm' },
   clients_met:   { label: 'Clients met (reviews)',    money: false, source: 'crm' },
   interactions:  { label: 'Client interactions',      money: false, source: 'crm' },
@@ -39,6 +42,39 @@ async function basis(from, to) {
     startId: start.id, endId: b.last.id, startDate: start.as_on_date, endDate: b.last.as_on_date,
     sameFy: fyStart(start.as_on_date) === fyStart(b.last.as_on_date),
   };
+}
+
+
+// Counts that one report can answer for any period: clients whose latest SIP started, or who joined NJ, inside it.
+async function datedCounts(batchId, userIds, from, to, values, which) {
+  const { rows } = await db.query(
+    `SELECT s.owner_user_id AS uid,
+            count(*) FILTER (WHERE s.latest_sip_date BETWEEN $3 AND $4)::int AS sips_started,
+            count(*) FILTER (WHERE i.nj_start_date BETWEEN $3 AND $4)::int AS new_accounts
+       FROM investor_snapshots s JOIN investors i ON i.id = s.investor_id
+      WHERE s.batch_id = $1 AND s.owner_user_id = ANY($2) GROUP BY s.owner_user_id`, [batchId, userIds, from, to]);
+  for (const r of rows) for (const k of which) values[r.uid][k] = r[k];
+}
+
+// Only one NJ report reaches the period: use what that report states directly.
+async function singleReport(userIds, from, to, values) {
+  const nj = Object.entries(METRICS).filter(([, m]) => m.source === 'nj').map(([k]) => k);
+  for (const id of userIds) for (const k of nj) values[id][k] = null;
+  const { rows: [last] } = await db.query(
+    `SELECT id, as_on_date FROM import_batches WHERE status = 'committed' AND as_on_date <= $1 ORDER BY as_on_date DESC LIMIT 1`, [to]);
+  if (!last || last.as_on_date < fyStart(to)) return null;
+  for (const id of userIds) { values[id].sips_started = 0; values[id].new_accounts = 0; }
+  await datedCounts(last.id, userIds, from, to, values, ['sips_started', 'new_accounts']);
+  // The report's FY columns cover 1 April → report date, so they answer any period that starts on or before 1 April.
+  const fyFigures = from <= fyStart(last.as_on_date);
+  if (fyFigures) {
+    for (const id of userIds) { values[id].net_sales = 0; values[id].lumpsum = 0; }
+    const { rows } = await db.query(
+      `SELECT owner_user_id AS uid, sum(net_sales_fy) AS net_sales, sum(net_sales_fy - net_sip_sales_fy) AS lumpsum
+         FROM investor_snapshots WHERE batch_id = $1 AND owner_user_id = ANY($2) GROUP BY owner_user_id`, [last.id, userIds]);
+    for (const r of rows) Object.assign(values[r.uid], { net_sales: Number(r.net_sales), lumpsum: Number(r.lumpsum) });
+  }
+  return { single: true, endId: last.id, endDate: last.as_on_date, fyFigures };
 }
 
 /**
@@ -72,9 +108,9 @@ async function compute(userIds, from, to) {
         WHERE ev.event_type = 'new_investor' AND b.as_on_date > $1 AND b.as_on_date <= $2 AND i.owner_user_id = ANY($3)
         GROUP BY i.owner_user_id`, [base.startDate, base.endDate, userIds]);
     for (const r of na) values[r.uid].new_accounts = r.n;
-  } else {
-    for (const id of userIds) for (const [k, m] of Object.entries(METRICS)) if (m.source === 'nj') values[id][k] = null;
   }
+  const single = base ? null : await singleReport(userIds, from, to, values);
+  if (base) await datedCounts(base.endId, userIds, from, to, values, ['sips_started']);
 
   const range = [userIds, from, to];
   const q = (sql) => db.query(sql, range).then((r) => r.rows);
@@ -100,7 +136,7 @@ async function compute(userIds, from, to) {
   for (const r of conv) values[r.uid].conversions = r.n;
   for (const r of leads) values[r.uid].leads_won = r.n;
   for (const r of tix) values[r.uid].tickets_raised = r.n;
-  return { basis: base, values };
+  return { basis: base || single, values };
 }
 
 module.exports = { METRICS, compute, basis };
