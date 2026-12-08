@@ -5,7 +5,13 @@ const B = require('../../config/business').opportunity;
 const { tiers } = require('../../config/business');
 const { monthsBetween, addDays, fyQuarter } = require('../../lib/dates');
 
-const inr = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+// Short rupee figures for titles: ₹1.25 Cr, ₹4.50 L, ₹18,000.
+const inr = (n) => {
+  const a = Math.abs(n);
+  if (a >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;
+  if (a >= 1e5) return `₹${(n / 1e5).toFixed(2)} L`;
+  return `₹${Math.round(n).toLocaleString('en-IN')}`;
+};
 const byValue = (v, hi, mid) => (v >= hi ? 1 : v >= mid ? 2 : 3);
 
 // Condition-based rules: re-evaluated on every import / daily run.
