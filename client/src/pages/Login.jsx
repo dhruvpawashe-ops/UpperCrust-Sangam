@@ -70,7 +70,7 @@ export default function Login() {
               <div className="lg-inp"><KeyRound /><input id="nxt" type={show ? 'text' : 'password'} autoComplete="new-password" value={form.next} onChange={set('next')} />{eye}</div>
             </>) : (<>
               <label className="flbl" htmlFor="u">Username</label>
-              <div className="lg-inp"><User /><input id="u" type="text" autoComplete="username" placeholder="e.g. manoj.rohit" value={form.username} onChange={set('username')} autoFocus /></div>
+              <div className="lg-inp"><User /><input id="u" type="text" autoComplete="username" placeholder="e.g. manoj@uppercrustwealth.com" value={form.username} onChange={set('username')} autoFocus /></div>
               <label className="flbl" htmlFor="p">Password</label>
               <div className="lg-inp"><Lock /><input id="p" type={show ? 'text' : 'password'} autoComplete="current-password" value={form.password} onChange={set('password')} />{eye}</div>
             </>)}
