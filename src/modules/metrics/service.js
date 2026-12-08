@@ -9,6 +9,7 @@
 // Activity metrics come from Sangam's own records within [from, to].
 const db = require('../../db/pool');
 const { fyStart } = require('../../lib/dates');
+const { salesFy } = require('../../lib/salesFy');
 
 const METRICS = Object.freeze({
   sip_gross:     { label: 'New SIPs (₹/month added)', money: true, source: 'nj' },
@@ -24,24 +25,26 @@ const METRICS = Object.freeze({
   meetings:      { label: 'Meetings',                 money: false, source: 'crm' },
   conversions:   { label: 'Actions converted',        money: false, source: 'crm' },
   leads_won:     { label: 'Leads won',                money: false, source: 'crm' },
-  tickets_raised:{ label: 'Service requests raised',  money: false, source: 'crm' },
+  tickets_raised:{ label: 'Tickets raised',           money: false, source: 'crm' },
 });
 
 async function basis(from, to) {
   const { rows: [b] } = await db.query(
     `SELECT
-       (SELECT row_to_json(x) FROM (SELECT id, as_on_date FROM import_batches WHERE status = 'committed' AND as_on_date < $1
+       (SELECT row_to_json(x) FROM (SELECT id, as_on_date, fy FROM import_batches WHERE status = 'committed' AND as_on_date < $1
           ORDER BY as_on_date DESC LIMIT 1) x) AS before,
-       (SELECT row_to_json(x) FROM (SELECT id, as_on_date FROM import_batches WHERE status = 'committed'
+       (SELECT row_to_json(x) FROM (SELECT id, as_on_date, fy FROM import_batches WHERE status = 'committed'
           AND as_on_date BETWEEN $1 AND $2 ORDER BY as_on_date LIMIT 1) x) AS first_in,
-       (SELECT row_to_json(x) FROM (SELECT id, as_on_date FROM import_batches WHERE status = 'committed' AND as_on_date <= $2
+       (SELECT row_to_json(x) FROM (SELECT id, as_on_date, fy FROM import_batches WHERE status = 'committed' AND as_on_date <= $2
           ORDER BY as_on_date DESC LIMIT 1) x) AS last`, [from, to]);
   const start = b.before || b.first_in;
   if (!start || !b.last || start.id === b.last.id || b.last.as_on_date < from) return null;
-  return {
-    startId: start.id, endId: b.last.id, startDate: start.as_on_date, endDate: b.last.as_on_date,
-    sameFy: fyStart(start.as_on_date) === fyStart(b.last.as_on_date),
-  };
+  // The "(FY)" sales columns only move while their financial year is open. Same FY in both reports and
+  // still running → the difference is the period's sales; FY changed between them → the new FY's total;
+  // a closed FY in both → the columns are frozen and say nothing about this period.
+  const sfStart = salesFy(start.fy); const sfEnd = salesFy(b.last.fy);
+  const salesMode = !sfEnd ? 'none' : sfStart && sfStart.start === sfEnd.start ? (sfEnd.end >= from ? 'diff' : 'none') : 'total';
+  return { startId: start.id, endId: b.last.id, startDate: start.as_on_date, endDate: b.last.as_on_date, salesMode };
 }
 
 
@@ -61,12 +64,14 @@ async function singleReport(userIds, from, to, values) {
   const nj = Object.entries(METRICS).filter(([, m]) => m.source === 'nj').map(([k]) => k);
   for (const id of userIds) for (const k of nj) values[id][k] = null;
   const { rows: [last] } = await db.query(
-    `SELECT id, as_on_date FROM import_batches WHERE status = 'committed' AND as_on_date <= $1 ORDER BY as_on_date DESC LIMIT 1`, [to]);
+    `SELECT id, as_on_date, fy FROM import_batches WHERE status = 'committed' AND as_on_date <= $1 ORDER BY as_on_date DESC LIMIT 1`, [to]);
   if (!last || last.as_on_date < fyStart(to)) return null;
   for (const id of userIds) { values[id].sips_started = 0; values[id].new_accounts = 0; }
   await datedCounts(last.id, userIds, from, to, values, ['sips_started', 'new_accounts']);
-  // The report's FY columns cover 1 April → report date, so they answer any period that starts on or before 1 April.
-  const fyFigures = from <= fyStart(last.as_on_date);
+  // The report's "(FY)" columns cover the financial year it was exported for; they answer a period only
+  // when that whole year (or, for the running year, its start up to the report date) lies inside it.
+  const sf = salesFy(last.fy);
+  const fyFigures = !!sf && from <= sf.start && (to >= sf.end || last.as_on_date <= sf.end);
   if (fyFigures) {
     for (const id of userIds) { values[id].net_sales = 0; values[id].lumpsum = 0; }
     const { rows } = await db.query(
@@ -74,7 +79,7 @@ async function singleReport(userIds, from, to, values) {
          FROM investor_snapshots WHERE batch_id = $1 AND owner_user_id = ANY($2) GROUP BY owner_user_id`, [last.id, userIds]);
     for (const r of rows) Object.assign(values[r.uid], { net_sales: Number(r.net_sales), lumpsum: Number(r.lumpsum) });
   }
-  return { single: true, endId: last.id, endDate: last.as_on_date, fyFigures };
+  return { single: true, endId: last.id, endDate: last.as_on_date, fyFigures, salesFy: sf };
 }
 
 /**
@@ -96,10 +101,11 @@ async function compute(userIds, from, to) {
          FROM investor_snapshots e
          LEFT JOIN investor_snapshots s ON s.investor_id = e.investor_id AND s.batch_id = $2
         WHERE e.batch_id = $1 AND e.owner_user_id = ANY($3) GROUP BY e.owner_user_id`,
-      [base.endId, base.startId, userIds, base.sameFy]);
+      [base.endId, base.startId, userIds, base.salesMode === 'diff']);
     for (const r of rows) {
-      Object.assign(values[r.uid], { sip_gross: r.sip_gross, sip_net: r.sip_net, net_sales: r.net_sales,
-        lumpsum: r.net_sales - r.net_sip_sales, aum_growth: r.aum_growth });
+      const sales = base.salesMode !== 'none';
+      Object.assign(values[r.uid], { sip_gross: r.sip_gross, sip_net: r.sip_net, net_sales: sales ? r.net_sales : null,
+        lumpsum: sales ? r.net_sales - r.net_sip_sales : null, aum_growth: r.aum_growth });
     }
     const { rows: na } = await db.query(
       `SELECT i.owner_user_id AS uid, count(*)::int AS n FROM investor_events ev
