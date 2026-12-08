@@ -13,15 +13,15 @@ Runs on **Railway** (Node 20+) with **Supabase Postgres**. Data comes from NJ's
 | **Contests** | Head launches competitions on new SIPs, lumpsum, net sales, new accounts, AUM growth, reviews, interactions or conversions, with dates, optional per-RM target and prize. RMs see their rank, value, progress to target and the leaderboard. Standings come from NJ reports + Sangam records; contests close themselves at the end date and announce winners |
 | **My performance** | Each RM's results for this/last month, this/last quarter, FY to date, last 30/90 days or a custom range — compared with the previous period, the team average and their rank. Managers and the head can open any RM |
 | **Today** (everyone) | Book of business, what changed since the last report, the RM's most important calls, tasks due |
-| **Action centre** (sales) | Auto-generated, prioritised to-do list per RM from every NJ report: goal gaps, AUM with no SIP, SIP top-ups, win-backs, ELSS season, reviews due for Platinum/Gold, low XIRR, E-Wealth activation, plus alerts for SIP stopped / reduced and large redemptions. Items **close themselves** when the next report proves it happened |
+| **To-do** (sales) | Auto-generated, prioritised to-do list per RM from every NJ report: goal gaps, AUM with no SIP, SIP top-ups, win-backs, ELSS season, reviews due for Platinum/Gold, low XIRR, E-Wealth activation, plus alerts for SIP stopped / reduced and large redemptions. Items **close themselves** when the next report proves it happened |
 | **Investors / Families** | 360° view: metrics, history across reports, change log, actions, interactions, tickets, tasks, family members, CRM-owned profile (PAN/mobile/email **encrypted**) |
 | **Quarterly reviews** (sales) | Every invested client must be met once a quarter (Indian FY quarters). RM opens the client, fills a short questionnaire (discussion, life changes, 12-month cash needs, risk check, satisfaction 1–5, fresh money, concerns, referrals, next steps) and marks Yes/No for 12 products. Family members present are counted too. Coverage by RM, pending list largest-first, days left. Management spot-checks and marks reviews verified or flagged. Unhappy clients / complaints alert the RM's manager. Full history stays with the client, so a new RM sees everything |
 | **Cross-sell** (sales) | Built from the product checklists: for each product, who doesn't have it, who is interested, who hasn't been asked yet. Filter by RM and tier, download CSV. "Interested" answers become actions on the RM's list and close themselves when a later review says the client now has it |
 | **Interactions** | Calls, meetings, WhatsApp, email, reviews — with outcome and optional follow-up task |
 | **Tasks** | Assign, due dates, reminders; overdue tasks escalate to the manager after 48 h |
 | **Leads** | Pipeline board: new → contacted → meeting → proposal → won/lost (reason required) |
-| **Service desk** (ops) | Every client request is a ticket (`SR-1001`…) with type, SLA, auto-assignment to the least-loaded ops person, internal notes, status flow, SLA pause while waiting on client, auto-escalation at breach and at 2× SLA, RM confirmation to close (auto-close after 72 h) |
-| **Team scorecard** (managers) | Per RM: book, SIP, net sales, open/overdue/untouched actions, conversions, interactions, key-client review coverage, a transparent discipline score |
+| **Service requests** (ops) | Every client request is a ticket (`SR-1001`…) with type, SLA, auto-assignment to the least-loaded ops person, internal notes, status flow, SLA pause while waiting on client, auto-escalation at breach and at 2× SLA, RM confirmation to close (auto-close after 72 h) |
+| **Team** (managers) | Per RM: book, SIP, net sales, open/overdue/untouched actions, conversions, interactions, key-client review coverage, a transparent discipline score |
 | **Targets** | Monthly targets; sales actuals are computed from NJ reports, never typed in |
 | **Operations** | SLA compliance, response/resolution times, load and breaches per person |
 | **NJ imports** | Two-step upload (check → load); every column reconciled to the report's own Total row; dated snapshots; undo latest import |
@@ -66,30 +66,23 @@ src/
     crosssell/        product gaps per client, CSV export
     targets/ analytics/ notifications/ audit/
   jobs/               scheduler + automation jobs (SLA, escalation, digests, daily engine)
-public/               front-end (no build step): index.html, css/app.css (UpperCrust design system,
-                      shared look with Saarthi), js/app.js (shell + router), js/ui/, js/pages/
+client/               web app — same stack and stylesheet as Saarthi (React 18 + Vite + Chart.js + Tailwind)
+  src/index.css       Saarthi's stylesheet, unchanged;  src/sangam.css  Sangam-only components
+  src/lib/            api client, auth context, formatters, labels, URL filters
+  src/components/     layout (sidebar, header), ui (KPI card, charts, tables, drawers), domain (modals, quick views), settings
+  src/pages/          one file per screen
+  dist/               production build (created by `npm run build`, served by Express — not committed)
 scripts/              migrate, create-admin
 test/                 unit + end-to-end tests (real Postgres + real NJ file)
 ```
 
-## Put it in the existing GitHub repo (UpperCrust-Sangam)
-
-1. Clone the repo and make a branch:
-   ```bash
-   git clone https://github.com/<your-org>/UpperCrust-Sangam.git && cd UpperCrust-Sangam
-   git checkout -b sangam-v3
-   ```
-2. Delete the old v2 files: `git rm server.js index.html`
-3. Unzip `UpperCrust-Sangam-v3.zip` and copy **everything inside the `sangam` folder** into the repo root
-   (it replaces `package.json`, `package-lock.json`, `Procfile`, `README.md` and adds `src/`, `public/`, `db/`, `scripts/`, `test/`, `docs/`).
-   If you already copied an earlier v3 package, just overwrite — every file in this zip is the latest version.
-4. Commit and push:
-   ```bash
-   git add -A
-   git commit -m "Sangam v3: CRM, quarterly reviews, cross-sell, contests, head command centre"
-   git push -u origin sangam-v3
-   ```
-5. Point a Railway staging service at the `sangam-v3` branch, check it, then merge to `main`.
+## Build and run
+```bash
+npm install && npm run build     # installs client/ and builds client/dist
+npm start                        # API + web app on one port
+npm run dev:web                  # (development) Vite on :3000 proxying /api to :4000
+```
+Railway runs `npm run build` automatically before `npm start` because it is in `package.json` — no extra setting needed.
 
 ## Deploy on Railway + Supabase
 
@@ -107,21 +100,22 @@ test/                 unit + end-to-end tests (real Postgres + real NJ file)
 5. Sign in → you'll be asked to set your own password.
 
 ## First-day setup (in the app)
-1. **Team & settings → Branches**: add branches (e.g. Vadodara HO, Godhra).
-2. **Team & settings → People**: add the business head (role *Business head*), every RM, branch manager and ops person with a temporary password (they must change it). Set *Reports to* so escalations reach the right manager.
-3. **NJ data imports**: upload the Business Insight Report → review the check → **Load this report**.
-4. **Team & settings → NJ code mapping**: link each NJ "Partner/Employee" code to a person. Link both "Khandelwal Monika" and "Monika Khandelwal" to Monika, etc. Clients move instantly.
+1. **Settings → Branches**: add branches (e.g. Vadodara HO, Godhra).
+2. **Settings → People**: add the business head (role *Business head*), every RM, branch manager and ops person with a temporary password (they must change it). Set *Reports to* so escalations reach the right manager.
+3. **NJ data upload**: upload the Business Insight Report → check the reconciliation → **Commit**.
+4. **Settings → People**: RMs found in the NJ report's Partner/Employee column get a login automatically (marked *needs password*). Click 🔑 to issue each a temporary password, and set their branch.
+   **NJ name mapping** shows how every NJ name was linked (spelling variants such as "Khandelwal Monika" / "Monika Khandelwal" are merged; firm and branch codes stay as house accounts). Change any line and its clients move instantly.
 5. **Service SLAs**: adjust hours per request type if needed.
 6. **Review questions / Products**: reword the questionnaire or add products if needed (answers already given are kept).
 7. **Targets**: set monthly targets per RM.
 
 ## Weekly rhythm (the "auto mode")
 - **Ops uploads the NJ report every week** (same day each week). That one upload refreshes every book, detects changes (SIP stopped, redemptions, new investors, RM changes), creates new actions and closes completed ones, and notifies each RM.
-- RMs work **Today** and **Action centre**, log interactions, raise service requests in the **Service desk**.
+- RMs work **Today** and **To-do**, log interactions, raise service requests in the **Service requests**.
 - Automation (every 10–60 min): SLA breach → ops manager; 2× SLA → admin; overdue tasks → reminder, then manager after 48 h; resolved tickets auto-close after 72 h; 06:30 IST engine refresh (review cadence, ELSS season); 08:45 IST daily digest to each RM.
 - RMs hold quarterly review meetings and log them the same week (meetings older than 45 days can't be logged). In the last month of each quarter, every Monday 09:15 IST, RMs and their managers get a list of clients still not met.
 - The head runs the business from **Command centre**: launches contests, checks the activity log, opens any RM's performance.
-- Managers review **Team scorecard**, **Quarterly reviews** (coverage + verification), **Cross-sell**, **Targets** and **Operations** weekly.
+- Managers review **Team**, **Quarterly reviews** (coverage + verification), **Cross-sell**, **Targets** and **Operations** weekly.
 
 ## Tests
 ```bash

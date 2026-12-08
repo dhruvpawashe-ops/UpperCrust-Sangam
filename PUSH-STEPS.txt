@@ -1,0 +1,16 @@
+Sangam UI update — what to do
+
+1. Copy everything in this folder (except this file) into the UpperCrust-Sangam repo root, overwriting when asked.
+
+2. DELETE these files from the repo (they are replaced):
+   client/tailwind.config.js
+   client/postcss.config.js
+   client/src/index.css
+   client/src/sangam.css
+   client/src/pages/Team.jsx
+
+   git rm client/tailwind.config.js client/postcss.config.js client/src/index.css client/src/sangam.css client/src/pages/Team.jsx
+
+3. git add -A && git commit -m "Sangam: simpler navigation, Saarthi-style design, Sangam login" && git push
+
+Railway rebuilds automatically. Nothing to change in variables.
