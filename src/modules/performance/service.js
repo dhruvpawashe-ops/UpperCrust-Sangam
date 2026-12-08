@@ -50,7 +50,8 @@ async function get(viewer, { userId, horizon, from, to }) {
       metric: k, label: metrics.METRICS[k].label, money: metrics.METRICS[k].money, source: metrics.METRICS[k].source,
       value: mine, previous: before.values[who.id][k],
       teamAvg: all.length ? all.reduce((a, b) => a + b, 0) / all.length : null,
-      rank: mine === null ? null : sorted.indexOf(mine) + 1, of: all.length,
+      // No rank for an empty score — "#1 of 17" with zero would mislead.
+      rank: !mine ? null : sorted.indexOf(mine) + 1, of: all.length,
     };
   });
 
