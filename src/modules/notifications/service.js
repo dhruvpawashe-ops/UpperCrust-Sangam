@@ -21,11 +21,11 @@ async function importDigest(result) {
        FROM opportunities WHERE generated_batch = $1 AND status = 'open' AND owner_user_id IS NOT NULL
       GROUP BY owner_user_id`, [result.batchId]);
   for (const r of rows) {
-    await notify(db, { userId: r.owner_user_id, type: 'import', link: '#/opportunities',
+    await notify(db, { userId: r.owner_user_id, type: 'import', link: '/actions',
       title: `${r.n} new action items from NJ report ${result.asOn}`,
       body: r.hot ? `${r.hot} are high priority.` : null, dedupeKey: `import:${result.batchId}` });
   }
-  await toRoles(db, ['admin', 'head', 'management'], { type: 'import', link: '#/imports',
+  await toRoles(db, ['admin', 'head', 'management'], { type: 'import', link: '/imports',
     title: `NJ report ${result.asOn} loaded`, dedupeKey: `import:${result.batchId}`,
     body: `${result.investors} investors · ${result.created} new · ${result.opportunities.created} new opportunities` });
 }
