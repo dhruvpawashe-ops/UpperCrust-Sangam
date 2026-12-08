@@ -37,6 +37,16 @@ module.exports = Object.freeze({
     unhappyAtOrBelow: 2,        // satisfaction 1–2 alerts the RM's manager
     remindLastDaysOfQuarter: 30, // weekly coverage reminders in the last month of a quarter
   },
+  // Ready-made call lists and firm book-health checks (all from the NJ report).
+  lists: {
+    pmsMinMfAum: 50_00_000,      // MF holding from which a client is worth a PMS conversation
+    mixMinMfAum: 25_00_000,      // only flag asset mix on books worth a rebalancing talk
+    allEquityPct: 98, lowEquityPct: 30,
+    familyMinAum: 10_00_000,     // family must hold at least this for its gaps to matter
+    stepUpPct: 10,               // suggested yearly SIP step-up
+    staleXirrDays: 30,           // XIRR older than the report by this much is stale
+    bigClient: 1_00_00_000,
+  },
   tasks: { escalateAfterHours: 48 },
   tickets: { autoCloseResolvedAfterHours: 72, escalateLevel2AtSlaMultiple: 2 },
   leads: { staleAfterDays: 7 },
