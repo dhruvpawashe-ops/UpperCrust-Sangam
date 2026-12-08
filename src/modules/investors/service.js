@@ -1,5 +1,6 @@
 'use strict';
 const db = require('../../db/pool');
+const { fyStart, todayIST } = require('../../lib/dates');
 const crypto = require('../../lib/crypto');
 const { scopeFilter } = require('../../middleware/rbac');
 const { assertInvestorAccess } = require('./access');
@@ -9,7 +10,7 @@ const reviews = require('../reviews/service');
 
 const SORTS = {
   aum: 'i.total_aum DESC', sip: 'i.live_sip DESC', name: 'lower(i.name) ASC', xirr: 'i.xirr DESC NULLS LAST',
-  net_sales: 'i.net_sales_fy DESC', gap: 'i.lumpsum_gap DESC', contacted: 'i.last_contacted_at ASC NULLS FIRST',
+  net_sales: 'i.net_sales_fy DESC', gain: '(i.mf_aum - i.total_investment) DESC', contacted: 'i.last_contacted_at ASC NULLS FIRST',
 };
 
 function buildWhere(user, f, params) {
@@ -22,7 +23,7 @@ function buildWhere(user, f, params) {
   if (f.householdId) { params.push(f.householdId); w.push(`i.household_id = $${params.length}`); }
   if (f.segment === 'no_sip') w.push('i.mf_aum > 0 AND i.live_sip = 0');
   if (f.segment === 'sip') w.push('i.live_sip > 0');
-  if (f.segment === 'gap') w.push('(i.lumpsum_gap > 0 OR i.sip_gap > 0)');
+  if (f.segment === 'new') { params.push(fyStart(todayIST())); w.push(`i.nj_start_date >= $${params.length}`); }
   if (f.segment === 'dormant') w.push('i.mf_aum <= 0');
   if (f.segment === 'not_contacted_90') w.push(`(i.last_contacted_at IS NULL OR i.last_contacted_at < now() - interval '90 days') AND i.total_aum > 0`);
   return w.join(' AND ');
@@ -38,7 +39,7 @@ async function list(user, f) {
   params.push(f.pageSize, (f.page - 1) * f.pageSize);
   const { rows } = await db.query(
     `SELECT i.id, i.name, i.tier, h.id AS household_id, h.name AS household, u.full_name AS rm_name, i.rm_code,
-            i.total_aum, i.mf_aum, i.equity_pct, i.live_sip, i.net_sales_fy, i.xirr, i.lumpsum_gap, i.sip_gap,
+            i.total_aum, i.mf_aum, i.equity_pct, i.live_sip, i.net_sales_fy, i.xirr, i.mf_aum - i.total_investment AS gain,
             i.nj_age_years, i.in_latest_feed, i.last_contacted_at, i.last_review_at
        ${from} WHERE ${where} ORDER BY ${SORTS[f.sort] || SORTS.aum}, i.id
       LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
@@ -122,7 +123,7 @@ async function household(user, id) {
   const { rows: [h] } = await db.query('SELECT * FROM households WHERE id = $1', [id]);
   if (!h) throw notFound('Household not found');
   const { rows } = await db.query(
-    `SELECT i.id, i.name, i.tier, i.total_aum, i.mf_aum, i.live_sip, i.xirr, i.lumpsum_gap, u.full_name AS rm_name
+    `SELECT i.id, i.name, i.tier, i.total_aum, i.mf_aum, i.live_sip, i.xirr, i.mf_aum - i.total_investment AS gain, u.full_name AS rm_name
        FROM investors i LEFT JOIN users u ON u.id = i.owner_user_id
       WHERE i.household_id = $1 AND i.in_latest_feed AND ${scope} ORDER BY i.total_aum DESC`, params);
   if (!rows.length) throw notFound('Household not found');

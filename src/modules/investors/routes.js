@@ -12,7 +12,7 @@ const filters = page.extend({
   ownerId: uuid.optional(),
   unassigned: z.coerce.boolean().optional(),
   householdId: uuid.optional(),
-  segment: z.enum(['no_sip', 'sip', 'gap', 'dormant', 'not_contacted_90']).optional(),
+  segment: z.enum(['no_sip', 'sip', 'new', 'dormant', 'not_contacted_90']).optional(),
   sort: z.string().max(20).optional(),
   inFeed: z.enum(['latest', 'all']).default('latest'),
 });
