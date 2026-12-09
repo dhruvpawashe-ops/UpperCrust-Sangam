@@ -4,14 +4,11 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import App from './App';
 import { AuthProvider } from './lib/auth';
-import '@fontsource/jost/latin-300.css';
-import '@fontsource/jost/latin-400.css';
-import '@fontsource/jost/latin-500.css';
-import '@fontsource/jost/latin-600.css';
-import '@fontsource/jost/latin-700.css';
+// Cormorant is used only on the client's wealth card.
 import '@fontsource/cormorant-garamond/latin-500.css';
 import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-500-italic.css';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shell.css';
@@ -25,7 +22,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <AuthProvider>
         <App />
-        <Toaster position="top-right" toastOptions={{ style: { fontFamily: "'Jost', sans-serif", fontSize: 14, borderRadius: 12 } }} />
+        <Toaster position="top-right" toastOptions={{ style: { fontFamily: "'Manrope', sans-serif", fontSize: 14, borderRadius: 12 } }} />
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,
