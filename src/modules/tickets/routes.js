@@ -1,6 +1,8 @@
 'use strict';
 const router = require('express').Router();
+const multer = require('multer');
 const svc = require('./service');
+const { badRequest } = require('../../lib/errors');
 const { requirePerm } = require('../../middleware/rbac');
 const { parse, z, uuid, optUuid, text, money } = require('../../lib/validate');
 const { ah } = require('../../lib/http');
@@ -29,7 +31,7 @@ router.post('/', requirePerm('tickets.raise'), ah(async (req, res) => {
   const d = parse(z.object({
     categoryId: z.number().int(), subject: text(200).min(3), description: text(5000).optional(), priority: PRI.optional(),
     investorId: optUuid, amount: money.optional(), amc: text(100).optional(), folio: text(40).optional(),
-    scheme: text(200).optional(), assigneeId: optUuid,
+    scheme: text(200).optional(), assigneeId: optUuid, watcherIds: z.array(uuid).max(20).optional(),
   }), req.body);
   res.status(201).json(await svc.create(req.user, d, ctx(req)));
 }));
@@ -41,7 +43,7 @@ router.get('/:id', ah(async (req, res) => res.json(await svc.detail(req.user, pa
 router.post('/:id/transition', ah(async (req, res) => {
   const d = parse(z.object({
     status: z.enum(['in_progress', 'pending_client', 'pending_amc', 'resolved', 'closed', 'cancelled']),
-    note: text(3000).optional(),
+    note: text(3000).optional(), rating: z.number().int().min(1).max(5).optional(),
   }), req.body);
   res.json(await svc.transition(req.user, parse(uuid, req.params.id), d, ctx(req)));
 }));
@@ -53,8 +55,49 @@ router.post('/:id/assign', ah(async (req, res) => {
 }));
 
 router.post('/:id/comments', ah(async (req, res) => {
-  const d = parse(z.object({ body: text(5000).min(1), isInternal: z.boolean().optional() }), req.body);
+  const d = parse(z.object({ body: text(5000).min(1), isInternal: z.boolean().optional(), mentionIds: z.array(uuid).max(20).optional() }), req.body);
   res.status(201).json(await svc.comment(req.user, parse(uuid, req.params.id), d, ctx(req)));
+}));
+
+// Edit an active ticket.
+router.patch('/:id', ah(async (req, res) => {
+  const d = parse(z.object({
+    subject: text(200).min(3), description: text(5000).nullable(), priority: PRI, categoryId: z.number().int(),
+    investorId: uuid.nullable(), amount: money.nullable(), amc: text(100).nullable(), folio: text(40).nullable(),
+    scheme: text(200).nullable(), dueAt: z.string().datetime({ offset: true }),
+  }).partial(), req.body);
+  res.json(await svc.update(req.user, parse(uuid, req.params.id), d, ctx(req)));
+}));
+
+router.post('/:id/watchers', ah(async (req, res) => {
+  const { userIds } = parse(z.object({ userIds: z.array(uuid).min(1).max(20) }), req.body);
+  await svc.watch(req.user, parse(uuid, req.params.id), userIds, ctx(req));
+  res.json({ ok: true });
+}));
+router.delete('/:id/watchers/:userId', ah(async (req, res) => {
+  await svc.unwatch(req.user, parse(uuid, req.params.id), parse(uuid, req.params.userId), ctx(req));
+  res.json({ ok: true });
+}));
+
+// Attachments: photos, PDFs and office files up to 5 MB, kept with the ticket.
+const OK_TYPES = /^(image\/(png|jpe?g|webp|heic|heif)|application\/pdf|text\/csv|application\/(msword|vnd\.openxmlformats-officedocument\..+|vnd\.ms-excel))$/;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+router.post('/:id/files', upload.single('file'), ah(async (req, res) => {
+  if (!req.file) throw badRequest('Attach a file (up to 5 MB)');
+  if (!OK_TYPES.test(req.file.mimetype)) throw badRequest('Only photos, PDFs, Word, Excel or CSV files can be attached');
+  res.status(201).json(await svc.attach(req.user, parse(uuid, req.params.id),
+    { name: req.file.originalname, mime: req.file.mimetype, size: req.file.size, data: req.file.buffer }, ctx(req)));
+}));
+router.get('/:id/files/:fileId', ah(async (req, res) => {
+  const f = await svc.download(req.user, parse(uuid, req.params.id), parse(uuid, req.params.fileId));
+  res.setHeader('Content-Type', f.mime);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.file_name)}`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(f.data);
+}));
+router.delete('/:id/files/:fileId', ah(async (req, res) => {
+  await svc.removeFile(req.user, parse(uuid, req.params.id), parse(uuid, req.params.fileId), ctx(req));
+  res.json({ ok: true });
 }));
 
 module.exports = router;

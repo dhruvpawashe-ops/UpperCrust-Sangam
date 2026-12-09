@@ -1,6 +1,7 @@
 'use strict';
 // Ticketing: anyone can raise a ticket to operations (auto-assigned) or to a named colleague.
 // Every ticket has one owner, an SLA and a full history; the assignee sees it in their queue.
+// The raiser can edit, withdraw or close it at any time; people can be tagged in, and files attached.
 const db = require('../../db/pool');
 const { can } = require('../../middleware/rbac');
 const { assertInvestorAccess } = require('../investors/access');
@@ -12,23 +13,28 @@ const OPS = ['ops_manager', 'ops_executive'];
 const ACTIVE = ['open', 'in_progress', 'pending_client', 'pending_amc'];
 
 // Allowed status moves and who may make them.
+// 'owner' (the raiser, the client's RM, managers) can withdraw it or close it as sorted at any point;
+// 'requester' confirms and closes, or reopens, once it is resolved.
 const FLOW = {
-  open:           { in_progress: 'worker', pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner' },
-  in_progress:    { pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner' },
-  pending_client: { in_progress: 'worker', resolved: 'worker', cancelled: 'owner' },
-  pending_amc:    { in_progress: 'worker', resolved: 'worker' },
+  open:           { in_progress: 'worker', pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  in_progress:    { pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  pending_client: { in_progress: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  pending_amc:    { in_progress: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
   resolved:       { closed: 'requester', in_progress: 'requester' },
 };
+const MANAGERS = ['ops_manager', 'admin'];
 
 function visibility(user, params) {
   if (can(user, 'tickets.view_all') || OPS.includes(user.role) || user.role === 'admin') return 'TRUE';
   if (user.role === 'branch_manager') {
     params.push(user.branch_id);
     params.push(user.id);
-    return `(ru.branch_id = $${params.length - 1} OR rb.branch_id = $${params.length - 1} OR t.assigned_to = $${params.length})`;
+    return `(ru.branch_id = $${params.length - 1} OR rb.branch_id = $${params.length - 1} OR t.assigned_to = $${params.length}
+      OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = $${params.length}))`;
   }
   params.push(user.id);
-  return `(t.rm_user_id = $${params.length} OR t.raised_by = $${params.length} OR t.assigned_to = $${params.length})`;
+  return `(t.rm_user_id = $${params.length} OR t.raised_by = $${params.length} OR t.assigned_to = $${params.length}
+    OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = $${params.length}))`;
 }
 
 const BASE = `FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
@@ -91,6 +97,7 @@ async function create(user, d, ctx) {
       [cat.id, d.subject, d.description || null, priority, d.investorId || null, rmUserId, user.id, assignee,
        d.amount ?? null, d.amc || null, d.folio || null, d.scheme || null, slaHours]);
     await logEvent(c, t.id, user.id, 'created', null, 'open', { slaHours });
+    if (d.watcherIds?.length) await addWatchers(c, t.id, d.watcherIds.filter((x) => x !== user.id && x !== assignee));
     if (assignee) {
       await logEvent(c, t.id, d.assigneeId ? user.id : null, d.assigneeId ? 'assigned' : 'auto_assigned', null, null, { to: assignee });
       await notify(c, { userId: assignee, type: 'ticket', link: `/requests/${t.id}`,
@@ -128,33 +135,54 @@ async function list(user, f) {
 async function detail(user, id) {
   const t = await getVisible(user, id);
   const internalOk = OPS.includes(user.role) || user.role === 'admin';
-  const [comments, events] = await Promise.all([
+  const [comments, events, watchers, files] = await Promise.all([
     db.query(`SELECT cm.id, cm.body, cm.is_internal, cm.created_at, u.full_name AS author, u.role
                 FROM ticket_comments cm JOIN users u ON u.id = cm.author_id
                WHERE cm.ticket_id = $1 AND ($2 OR NOT cm.is_internal) ORDER BY cm.created_at`, [id, internalOk]),
     db.query(`SELECT e.event, e.from_status, e.to_status, e.meta, e.created_at, u.full_name AS actor
                 FROM ticket_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.ticket_id = $1 ORDER BY e.id`, [id]),
+    db.query(`SELECT u.id, u.full_name FROM ticket_watchers w JOIN users u ON u.id = w.user_id WHERE w.ticket_id = $1 ORDER BY u.full_name`, [id]),
+    db.query(`SELECT a.id, a.file_name, a.mime, a.size_bytes, a.created_at, a.uploaded_by, u.full_name AS uploader
+                FROM ticket_attachments a JOIN users u ON u.id = a.uploaded_by WHERE a.ticket_id = $1 AND a.deleted_at IS NULL
+               ORDER BY a.created_at`, [id]),
   ]);
-  return { ticket: t, comments: comments.rows, events: events.rows };
+  const r = roleFor(user, t);
+  return { ticket: t, comments: comments.rows, events: events.rows, watchers: watchers.rows, attachments: files.rows,
+    can: { edit: ACTIVE.includes(t.status) && canEdit(user, t), work: r.has('worker'),
+      own: r.has('owner') && ACTIVE.includes(t.status), confirm: r.has('requester') && t.status === 'resolved' } };
 }
 
 function roleFor(user, t) {
   const roles = new Set();
-  if (t.assigned_to === user.id || ['ops_manager', 'admin'].includes(user.role)) roles.add('worker');
-  if (t.raised_by === user.id || t.rm_user_id === user.id || ['ops_manager', 'admin'].includes(user.role)) {
+  if (t.assigned_to === user.id || MANAGERS.includes(user.role)) roles.add('worker');
+  if (t.raised_by === user.id || t.rm_user_id === user.id || MANAGERS.includes(user.role)) {
     roles.add('requester'); roles.add('owner');
   }
   return roles;
 }
+const canEdit = (user, t) => t.raised_by === user.id || t.assigned_to === user.id || MANAGERS.includes(user.role);
 
-async function transition(user, id, { status, note }, ctx) {
+// Everyone who should hear about a change: raiser, client's RM, assignee and watchers — never the person acting.
+async function audience(c, t, actorId, extra = []) {
+  const { rows } = await c.query('SELECT user_id FROM ticket_watchers WHERE ticket_id = $1', [t.id]);
+  return [...new Set([t.raised_by, t.rm_user_id, t.assigned_to, ...rows.map((r) => r.user_id), ...extra])]
+    .filter((x) => x && x !== actorId);
+}
+async function tell(c, ids, t, title, body) {
+  for (const uid of ids) await notify(c, { userId: uid, type: 'ticket', link: `/requests/${t.id}`, title, body: body ? String(body).slice(0, 160) : null });
+}
+
+async function transition(user, id, { status, note: givenNote, rating }, ctx) {
+  let note = givenNote;
   return db.tx(async (c) => {
     await c.query('SELECT 1 FROM tickets WHERE id = $1 FOR UPDATE', [id]);
     const t = await getVisible(user, id, c);
     const need = FLOW[t.status]?.[status];
     if (!need) throw badRequest(`Cannot move a ${t.status} ticket to ${status}`);
     if (!roleFor(user, t).has(need)) throw forbidden('You are not allowed to make this change');
-    if (['resolved', 'cancelled'].includes(status) && !note) throw badRequest('Add a note explaining the resolution');
+    if (status === 'resolved' && !note) throw badRequest('Add a note explaining the resolution');
+    if (status === 'cancelled' && !note) note = 'Withdrawn';
+    const early = status === 'closed' && t.status !== 'resolved'; // closed by the raiser before anyone resolved it
     const reopen = t.status === 'resolved' && status === 'in_progress';
     if (reopen && !note) throw badRequest('Say why the ticket is being reopened');
 
@@ -168,9 +196,12 @@ async function transition(user, id, { status, note }, ctx) {
     if (need === 'worker' && !t.first_response_at) sets.push('first_response_at = now()');
     if (status === 'resolved') sets.push('resolved_at = now()', 'resolution_note = $3', 'sla_breached = sla_breached OR now() > due_at');
     if (status === 'closed') sets.push('closed_at = now()');
-    if (status === 'cancelled') sets.push('closed_at = now()', 'resolution_note = $3');
+    if (early) sets.push('resolved_at = now()', 'sla_paused_at = NULL');
+    if (early && note) sets.push('resolution_note = $3');
+    if (status === 'closed' && rating) sets.push(`rating = ${Number(rating)}`, `rating_note = ${note && !early ? '$3' : 'NULL'}`);
+    if (status === 'cancelled') sets.push('closed_at = now()', 'resolution_note = $3', 'sla_paused_at = NULL');
     if (reopen) sets.push('reopen_count = reopen_count + 1', 'resolved_at = NULL');
-    const usesNote = ['resolved', 'cancelled'].includes(status);
+    const usesNote = ['resolved', 'cancelled'].includes(status) || (status === 'closed' && !!note && (early || !!rating));
     const { rows: [after] } = await c.query(
       `UPDATE tickets SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, usesNote ? [id, status, note] : [id, status]);
 
@@ -178,11 +209,9 @@ async function transition(user, id, { status, note }, ctx) {
     if (note && !usesNote) {
       await c.query('INSERT INTO ticket_comments (ticket_id, author_id, body, is_internal) VALUES ($1,$2,$3,false)', [id, user.id, note]);
     }
-    const tell = status === 'resolved' ? [t.raised_by, t.rm_user_id] : reopen ? [t.assigned_to] : [];
-    for (const uid of new Set(tell.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `/requests/${id}`,
-        title: `${t.number} ${reopen ? 'reopened' : 'resolved'}: ${t.subject}`, body: note || null });
-    }
+    const WORD = { in_progress: reopen ? 'reopened' : 'being worked on', pending_client: 'waiting on the client',
+      pending_amc: 'waiting on someone else', resolved: 'resolved', closed: 'closed', cancelled: 'withdrawn' };
+    await tell(c, await audience(c, t, user.id), t, `${t.number} ${WORD[status]}: ${t.subject}`, note);
     await audit(c, { ...ctx, action: 'transition', entity: 'ticket', entityId: id, before: { status: t.status }, after: { status } });
     return after;
   });
@@ -213,7 +242,7 @@ async function summary(user) {
   return r;
 }
 
-async function comment(user, id, { body, isInternal }, ctx) {
+async function comment(user, id, { body, isInternal, mentionIds = [] }, ctx) {
   return db.tx(async (c) => {
     const t = await getVisible(user, id, c);
     const internal = !!isInternal;
@@ -225,13 +254,106 @@ async function comment(user, id, { body, isInternal }, ctx) {
       await c.query('UPDATE tickets SET first_response_at = now() WHERE id = $1', [id]);
     }
     await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [id]);
-    const recipients = internal ? [t.assigned_to] : [t.assigned_to, t.raised_by, t.rm_user_id];
-    for (const uid of new Set(recipients.filter((x) => x && x !== user.id))) {
-      await notify(c, { userId: uid, type: 'ticket', link: `/requests/${id}`, title: `New comment on ${t.number}`, body: body.slice(0, 140) });
-    }
+    // Tagged people join the ticket as watchers so they keep hearing about it.
+    const tagged = [...new Set(mentionIds)].filter((x) => x !== user.id);
+    if (tagged.length && !internal) await addWatchers(c, id, tagged);
+    const recipients = internal ? [t.assigned_to].filter((x) => x && x !== user.id) : await audience(c, t, user.id, tagged);
+    await tell(c, recipients.filter((x) => !tagged.includes(x)), t, `New comment on ${t.number}`, body);
+    await tell(c, tagged, t, `${user.full_name || 'A colleague'} tagged you on ${t.number}`, body);
     await audit(c, { ...ctx, action: 'comment', entity: 'ticket', entityId: id });
     return cm;
   });
+}
+
+// Edit while the ticket is active: raiser, assignee, ops managers and admins.
+async function update(user, id, d, ctx) {
+  return db.tx(async (c) => {
+    await c.query('SELECT 1 FROM tickets WHERE id = $1 FOR UPDATE', [id]);
+    const t = await getVisible(user, id, c);
+    if (!ACTIVE.includes(t.status)) throw badRequest('Only an active ticket can be edited');
+    if (!canEdit(user, t)) throw forbidden('Only the person who raised it, the person working on it or a manager can edit');
+    const map = { subject: 'subject', description: 'description', priority: 'priority', amount: 'amount', amc: 'amc',
+      folio: 'folio', scheme: 'scheme', dueAt: 'due_at', categoryId: 'category_id' };
+    const sets = []; const vals = [id]; const changed = {};
+    for (const [k, col] of Object.entries(map)) {
+      if (d[k] === undefined) continue;
+      vals.push(d[k] === '' ? null : d[k]); sets.push(`${col} = $${vals.length}`); changed[k] = d[k];
+    }
+    if (d.investorId !== undefined) {
+      let rm = null;
+      if (d.investorId) rm = (await assertInvestorAccess(user, d.investorId, c)).owner_user_id;
+      vals.push(d.investorId || null); sets.push(`investor_id = $${vals.length}`);
+      vals.push(rm); sets.push(`rm_user_id = $${vals.length}`); changed.investorId = d.investorId;
+    }
+    if (d.categoryId) {
+      const { rows: [cat] } = await c.query('SELECT id FROM ticket_categories WHERE id = $1 AND is_active', [d.categoryId]);
+      if (!cat) throw badRequest('Unknown ticket category');
+    }
+    if (d.dueAt && d.dueAt !== String(t.due_at)) sets.push('sla_breached = false', 'escalation_level = 0');
+    if (!sets.length) return t;
+    sets.push('edited_at = now()', 'updated_at = now()');
+    const { rows: [after] } = await c.query(`UPDATE tickets SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals);
+    await logEvent(c, id, user.id, 'edited', null, null, { fields: Object.keys(changed) });
+    await tell(c, await audience(c, t, user.id), t, `${t.number} was edited`, `Changed: ${Object.keys(changed).join(', ')}`);
+    await audit(c, { ...ctx, action: 'update', entity: 'ticket', entityId: id, after: changed });
+    return after;
+  });
+}
+
+async function addWatchers(c, id, userIds) {
+  if (!userIds.length) return;
+  await c.query(
+    `INSERT INTO ticket_watchers (ticket_id, user_id) SELECT $1, u.id FROM users u WHERE u.id = ANY($2) AND u.is_active
+     ON CONFLICT DO NOTHING`, [id, userIds]);
+}
+async function watch(user, id, userIds, ctx) {
+  return db.tx(async (c) => {
+    const t = await getVisible(user, id, c);
+    await addWatchers(c, id, userIds);
+    await tell(c, userIds.filter((x) => x !== user.id), t, `${user.full_name || 'A colleague'} added you to ${t.number}`, t.subject);
+    await logEvent(c, id, user.id, 'watchers_added', null, null, { users: userIds });
+    await audit(c, { ...ctx, action: 'watch', entity: 'ticket', entityId: id, after: { userIds } });
+  });
+}
+async function unwatch(user, id, userId, ctx) {
+  const t = await getVisible(user, id);
+  if (userId !== user.id && !canEdit(user, t)) throw forbidden('You can only remove yourself');
+  await db.query('DELETE FROM ticket_watchers WHERE ticket_id = $1 AND user_id = $2', [id, userId]);
+  await audit(db, { ...ctx, action: 'unwatch', entity: 'ticket', entityId: id, after: { userId } });
+}
+
+const MAX_FILES = 10;
+async function attach(user, id, file, ctx) {
+  return db.tx(async (c) => {
+    const t = await getVisible(user, id, c);
+    const { rows: [k] } = await c.query('SELECT count(*)::int AS n FROM ticket_attachments WHERE ticket_id = $1 AND deleted_at IS NULL', [id]);
+    if (k.n >= MAX_FILES) throw badRequest(`A ticket can hold ${MAX_FILES} files`);
+    const { rows: [a] } = await c.query(
+      `INSERT INTO ticket_attachments (ticket_id, file_name, mime, size_bytes, data, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, file_name, mime, size_bytes, created_at`,
+      [id, file.name.slice(0, 200), file.mime, file.size, file.data, user.id]);
+    await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [id]);
+    await logEvent(c, id, user.id, 'file_added', null, null, { name: a.file_name });
+    await tell(c, await audience(c, t, user.id), t, `File added to ${t.number}`, a.file_name);
+    await audit(c, { ...ctx, action: 'attach', entity: 'ticket', entityId: id, after: { file: a.file_name, size: a.size_bytes } });
+    return a;
+  });
+}
+async function download(user, id, fileId) {
+  await getVisible(user, id);
+  const { rows: [a] } = await db.query(
+    'SELECT file_name, mime, data FROM ticket_attachments WHERE id = $1 AND ticket_id = $2 AND deleted_at IS NULL', [fileId, id]);
+  if (!a) throw notFound('File not found');
+  return a;
+}
+async function removeFile(user, id, fileId, ctx) {
+  const t = await getVisible(user, id);
+  const { rows: [a] } = await db.query('SELECT uploaded_by, file_name FROM ticket_attachments WHERE id = $1 AND ticket_id = $2 AND deleted_at IS NULL', [fileId, id]);
+  if (!a) throw notFound('File not found');
+  if (a.uploaded_by !== user.id && !MANAGERS.includes(user.role)) throw forbidden('Only the person who added a file can remove it');
+  await db.query('UPDATE ticket_attachments SET deleted_at = now() WHERE id = $1', [fileId]);
+  await logEvent(db, id, user.id, 'file_removed', null, null, { name: a.file_name });
+  await audit(db, { ...ctx, action: 'detach', entity: 'ticket', entityId: t.id, after: { file: a.file_name } });
 }
 
 async function categories(includeInactive) {
@@ -250,4 +372,5 @@ async function updateCategory(id, d, ctx) {
   return after;
 }
 
-module.exports = { create, list, detail, transition, assign, summary, comment, categories, updateCategory, ACTIVE };
+module.exports = { create, list, detail, transition, assign, summary, comment, categories, updateCategory, update, watch, unwatch,
+  attach, download, removeFile, ACTIVE };
