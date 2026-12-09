@@ -27,7 +27,9 @@ function createApp(cfg) {
     },
   }));
   if (cfg.allowedOrigins.length) app.use(cors({ origin: cfg.allowedOrigins }));
-  app.use(express.json({ limit: '1mb' }));
+  // Excel exports carry whole tables, so they get their own larger body limit (set on that route).
+  const json = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (req.path === '/api/exports' ? next() : json(req, res, next)));
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }));
 
   app.get('/health', (req, res) => res.json({ ok: true, version: '3.0.0', ts: new Date().toISOString() }));
@@ -52,6 +54,10 @@ function createApp(cfg) {
   api.use('/head', require('./modules/head/routes'));
   api.use('/insights', require('./modules/insights/routes'));
   api.use('/holdings', require('./modules/holdings/routes'));
+  api.use('/sips', require('./modules/sips/routes'));
+  api.use('/cockpit', require('./modules/cockpit/routes'));
+  api.use('/meetings', require('./modules/meetings/routes'));
+  api.use('/exports', require('./modules/exports/routes'));
   api.use('/analytics', require('./modules/analytics/routes'));
   api.use('/notifications', require('./modules/notifications/routes'));
   api.use('/audit', require('./modules/audit/routes'));
