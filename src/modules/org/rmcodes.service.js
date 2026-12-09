@@ -27,11 +27,11 @@ async function assign(code, userId, ctx) {
     }
     await c.query('UPDATE rm_codes SET user_id = $2, is_house = ($2::uuid IS NULL), auto_linked = false, updated_at = now() WHERE code = $1', [code, userId]);
     const inv = await c.query(
-      'UPDATE investors SET owner_user_id = $2, branch_id = $3, updated_at = now() WHERE rm_code = $1 RETURNING id',
+      'UPDATE investors SET owner_user_id = $2, branch_id = $3, updated_at = now() WHERE rm_code = $1 AND owner_override IS NULL RETURNING id',
       [code, userId, branchId]);
     await c.query(
       `UPDATE opportunities SET owner_user_id = $2, updated_at = now()
-        WHERE status IN ('open','in_progress') AND investor_id IN (SELECT id FROM investors WHERE rm_code = $1)`,
+        WHERE status IN ('open','in_progress') AND investor_id IN (SELECT id FROM investors WHERE rm_code = $1 AND owner_override IS NULL)`,
       [code, userId]);
     await c.query(
       `UPDATE tickets SET rm_user_id = $2 WHERE status NOT IN ('closed','cancelled')

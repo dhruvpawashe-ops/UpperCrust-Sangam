@@ -82,7 +82,7 @@ async function autoLink(c) {
   await c.query(
     `UPDATE investors i SET owner_user_id = r.user_id, branch_id = u.branch_id, updated_at = now()
        FROM rm_codes r LEFT JOIN users u ON u.id = r.user_id
-      WHERE i.rm_code = r.code AND i.owner_user_id IS DISTINCT FROM r.user_id`);
+      WHERE i.rm_code = r.code AND i.owner_user_id IS DISTINCT FROM r.user_id AND i.owner_override IS NULL`);
   await c.query(
     `UPDATE opportunities o SET owner_user_id = i.owner_user_id, updated_at = now()
        FROM investors i WHERE o.investor_id = i.id AND o.status IN ('open','in_progress')
