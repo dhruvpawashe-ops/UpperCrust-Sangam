@@ -11,7 +11,7 @@
   body { font-size: 13.5px; }
   .pg { padding: 14px 12px 90px; }
   .pg-hdr { gap: 8px; padding: 10px 12px; }
-  .pg-title { font-size: 19px; }
+  .pg-title { font-size: 18px; }
   .pg-sub { font-size: 12px; }
   .pg-hdr-right { gap: 6px; }
   .hdr-btn { height: 36px; padding: 0 10px; } .hdr-btn.sq { width: 36px; }
@@ -26,11 +26,11 @@
   .cards, .cards.c4, .cards.c3 { gap: 10px; margin-bottom: 14px; }
   .kc { padding: 12px 14px; border-radius: 14px; }
   .kc-lbl { font-size: 10px; letter-spacing: 1.1px; }
-  .kc-val { font-size: 22px; margin: 6px 0 2px; }
+  .kc-val { font-size: 21px; margin: 6px 0 2px; }
   .kc-sub { font-size: 12px; }
   .hero { gap: 10px; margin-bottom: 14px; }
   .hero-main { padding: 16px 18px; }
-  .hero-main .big { font-size: 32px; }
+  .hero-main .big { font-size: 30px; }
   .hero-side { gap: 10px; }
   .panel, .cc { padding: 14px; border-radius: 14px; margin-bottom: 12px; }
   .card-hd { gap: 10px; } .card-hd .t { font-size: 14.5px; } .card-hd .s { font-size: 12px; }
@@ -48,17 +48,24 @@
   .toolbar > select, .toolbar > input:not([type=checkbox]) { flex: 1 1 45%; min-width: 0 !important; width: auto; }
   .lede { font-size: 12.5px; }
 
-  /* Tables turn into stacked cards: the first column is the title, the rest are label · value rows. */
-  .tbl table, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+  /* Tables turn into stacked cards: title on top, then aligned label · value lines, actions at the bottom. */
+  .tbl table, .tbl tbody, .tbl tr { display: block; width: 100%; }
   .tbl thead { display: none; }
-  .tbl tr { padding: 12px 14px; border-bottom: 1px solid #f1e9d8; }
+  .tbl tr { position: relative; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .tbl tbody tr:last-child { border-bottom: 0; }
-  .tbl td { border: 0 !important; padding: 3px 0 !important; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right !important; font-size: 13px; }
-  .tbl td::before { content: attr(data-label); color: var(--ink4); font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; text-align: left; flex: none; }
+  .tbl td { border: 0 !important; padding: 4px 0 !important; display: flex; align-items: baseline; gap: 12px; font-size: 13px; text-align: left !important; }
+  .tbl td::before { content: attr(data-label); width: 36%; flex: none; color: var(--ink4); font-size: 10.5px; font-weight: 600; letter-spacing: .7px; text-transform: uppercase; line-height: 1.5; }
+  .tbl td .td-v { flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  .tbl td .td-v > div, .tbl td .td-v > span { text-align: inherit; }
   .tbl td[data-label=""]::before { content: none; }
-  .tbl td[data-label=""] { justify-content: flex-start; }
-  .tbl td:first-child { display: block; text-align: left !important; font-size: 14px; padding-bottom: 6px !important; }
-  .tbl td:first-child::before { content: none; }
+  .tbl td.td-title { display: block; font-size: 14.5px; padding: 0 28px 6px 0 !important; }
+  .tbl td.td-title::before { content: none; }
+  .tbl td.td-title .td-v { text-align: left; }
+  .tbl td.td-lead { position: absolute; top: 12px; right: 14px; width: auto; padding: 0 !important; }
+  .tbl td.td-lead .td-v { text-align: right; }
+  .tbl td.td-act { display: block; padding-top: 8px !important; }
+  .tbl td.td-act .td-v { text-align: left; }
+  .tbl td.td-act .td-v > div { flex-wrap: wrap; }
   .tbl-inner { max-height: none !important; }
   .tbl tr.tr-c:hover td { background: none; }
   .kanban { grid-template-columns: repeat(6, 82vw); }
@@ -78,4 +85,31 @@ body { touch-action: manipulation; }
   .seg::-webkit-scrollbar { display: none; }
   .seg > * { flex: none; }
   .tbl-hd > *, .toolbar > * { min-width: 0; max-width: 100%; }
+}
+
+@media (max-width: 700px) {
+  /* Comfortable tap targets for every small button. */
+  .btn-xs, .btn-sm, .tbl .btn { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+  .tbl .td-act .btn { flex: 1 1 auto; justify-content: center; }
+  /* An odd last KPI card fills the row instead of leaving a hole. */
+  .cards > .kc:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Long word values (names) wrap instead of "Krunalkumar P…". */
+  .kc-val { white-space: normal; }
+  /* Tab bars hint that there is more to swipe to. */
+  .tabs::after { content: ''; position: sticky; right: -6px; flex: none; width: 30px; margin-left: -30px; pointer-events: none; background: linear-gradient(90deg, rgba(255,255,255,0), var(--sur) 80%); }
+  .tabs.sub::after { background: linear-gradient(90deg, rgba(246,249,252,0), var(--sur2) 80%); }
+  .tabs.sub { display: flex; max-width: 100%; }
+  /* Search boxes take the full row. */
+  .toolbar > input[type=text], .toolbar > input[type=search], .toolbar > input:not([type]) { flex: 1 1 100% !important; min-width: 0; }
+  /* Page subtitles get two lines before cutting. */
+  .pg-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .emb-acts { justify-content: flex-start; }
+  /* Forms open as a bottom sheet with the save button always on screen. */
+  .ov { align-items: flex-end; padding: 0; }
+  .mdl { max-width: none; border-radius: 20px 20px 0 0; max-height: 92dvh; }
+  .mdl-ft { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .mdl-ft .btn { flex: 1; justify-content: center; min-height: 44px; }
+  /* Two-up form rows stack. */
+  .row2, .row3 { grid-template-columns: 1fr !important; }
+  .chips .chip, .chips .tag { min-height: 34px; display: inline-flex; align-items: center; }
 }

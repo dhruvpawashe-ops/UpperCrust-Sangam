@@ -1,32 +1,39 @@
-/* Sangam design tokens — same family as Saarthi (cream, gold, serif headings) with a river-teal accent of its own. */
+/* Sangam design tokens — theme "Sky and marigold": cloud-white page, sky blue for actions, marigold as the warm accent.
+   The --gold* names are kept from the first theme so every component keeps working: they now mean "the main colour". */
 :root {
-  --bg: #f2e9d8;            /* page */
-  --bg2: #ede2cc;
-  --sur: #fffdf8;           /* cards */
-  --sur2: #faf5ea;          /* card insets, table heads */
-  --sur3: #f5eddc;
-  --bdr: #ebe0c9;
-  --bdr2: #dccfb2;
-  --ink: #1e1a12;
-  --ink2: #3d3626;
-  --ink3: #6b6250;
-  --ink4: #978d78;
-  --gold: #8a6a14;
-  --gold2: #b8912a;
-  --gold3: #6e5410;
-  --gold4: #d4a845;
-  --glt: #f8edcf;           /* gold tint */
-  --gbdr: #ead7a2;
-  --gbg: #fcf6e6;
+  --bg: #f3f7fb;            /* page */
+  --bg2: #e9f0f7;
+  --sur: #ffffff;           /* cards */
+  --sur2: #f6f9fc;          /* card insets, table heads */
+  --sur3: #eef3f9;
+  --bdr: #e2eaf2;
+  --bdr2: #d2dde8;
+  --line: #edf2f7;          /* row dividers */
+  --ink: #14212e;
+  --ink2: #2e3f51;
+  --ink3: #5a6b7d;
+  --ink4: #8c9aaa;
+  --gold: #1f5f8e;          /* main colour, text strength */
+  --gold2: #2f7bb4;         /* main colour */
+  --gold3: #174a70;         /* main colour, deepest */
+  --gold4: #7fb2dc;         /* main colour, light */
+  --glt: #e4f0fa;           /* main tint */
+  --gbdr: #c7ddef;
+  --gbg: #f1f7fc;
+  --acc: #e6a23c;           /* marigold */
+  --acc2: #b97a1f;
+  --acc-lt: #fdf3e2;
   --green: #1f7a4d;  --grn2: #e8f4ed; --grnbdr: #bfdecb;
   --red: #b3261e;    --red2: #fbecea; --redbdr: #efc4bf;
-  --amber: #b5701a;  --amb2: #fdf1e0; --ambbdr: #efd2a6;
-  --river: #2e5e55;  --river2: #e6f0ed;   /* Sangam accent */
-  --side: #17130c;  --side2: #211b11;
+  --amber: #a8650c;  --amb2: #fdf3e2; --ambbdr: #f3d7a8;
+  --river: #2f7bb4;  --river2: #e4f0fa;
+  --side: #ffffff;  --side2: #f8fbfe;
   --r: 10px;  --r2: 16px;  --r3: 22px;
-  --sh: 0 1px 2px rgba(70, 50, 10, .04), 0 6px 18px rgba(70, 50, 10, .05);
-  --sh2: 0 18px 48px rgba(40, 28, 6, .16);
-  --font: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --sh: 0 1px 2px rgba(20, 45, 75, .04), 0 6px 18px rgba(20, 45, 75, .05);
+  --sh2: 0 18px 48px rgba(20, 45, 75, .16);
+  --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Display face for titles and big figures. The name is historical: it is Manrope now; only the wealth card
+     sets it back to Cormorant. */
+  --serif: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --t-2xs: 10.5px; --t-xs: 12px; --t-sm: 13px; --t-base: 14px; --t-md: 15px; --t-lg: 18px;
 }
