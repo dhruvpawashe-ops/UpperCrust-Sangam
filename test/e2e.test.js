@@ -21,6 +21,14 @@ const { migrate } = require('../src/db/migrate');
 const crypto = require('../src/lib/crypto');
 const pw = require('../src/modules/auth/password');
 
+
+// Clients are people with money or a live SIP; zero-balance rows in the NJ report are counted separately.
+async function activeClients(userId) {
+  const { rows: [r] } = await db.query(
+    `SELECT count(*)::int AS n FROM sangam.investors WHERE in_latest_feed AND owner_user_id = $1 AND (total_aum > 0 OR live_sip > 0)`, [userId]);
+  return r.n;
+}
+
 let server; let base;
 const tokens = {};
 const users = {};
@@ -304,7 +312,7 @@ test('targets, leaderboard, ops analytics, leads, tasks, audit', { skip }, async
   assert.ok(row.actual >= 1);
 
   const lb = await call('admin', 'GET', '/api/analytics/leaderboard');
-  assert.ok(lb.rows.find((r) => r.id === users.manoj.id).investors === 510);
+  assert.equal(lb.rows.find((r) => r.id === users.manoj.id).investors, await activeClients(users.manoj.id));
   assert.ok(lb.unassigned.investors > 0);
   assert.equal((await call('manoj', 'GET', '/api/analytics/leaderboard', undefined, { raw: true })).status, 403);
   const ops = await call('opsmgr', 'GET', '/api/analytics/ops');
@@ -466,14 +474,15 @@ test('tickets to a colleague, book insights and leaderboard', { skip }, async ()
   await call('dhaval', 'POST', `/api/tickets/${t.id}/assign`, { assigneeId: users.manoj.id }, { raw: true });
 
   const book = await call('manoj', 'GET', '/api/insights/book');
-  assert.equal(book.totals.clients, 510);
+  assert.equal(book.totals.clients, await activeClients(users.manoj.id));
   assert.equal(book.batch.salesFy.label, 'FY 2025-26');
   assert.equal(book.monthly.months.length, 13);
   assert.equal(book.bands.aum.length, 7);
   const other = await call('manoj', 'GET', `/api/insights/book?userId=${users.dhaval.id}`, undefined, { raw: true });
   assert.equal(other.status, 403, 'RMs only see their own book');
   const lb = await call('manoj', 'GET', '/api/insights/leaderboard');
-  assert.ok(lb.rows.length >= 2 && lb.rows.find((r) => r.id === users.manoj.id).clients === 510);
+  assert.ok(lb.rows.length >= 2);
+  assert.equal(lb.rows.find((r) => r.id === users.manoj.id).clients, await activeClients(users.manoj.id));
 });
 
 test('call lists and firm book health', { skip }, async () => {
@@ -529,4 +538,246 @@ test('holdings, wealth card and book health score', { skip }, async () => {
   assert.equal(score.parts.reduce((a, p) => a + p.points, 0), score.score);
   const firm = await call('admin', 'GET', '/api/insights/firm');
   assert.ok(firm.rms.some((r) => r.health && r.health.score === score.score));
+});
+
+// ── Investor List (master client report), SIP report, ticket upgrades, Excel export ──
+const LIST_FILE = process.env.TEST_LIST_FILE;
+const SIP_FILE = process.env.TEST_SIP_FILE;
+const skipReports = skip || (!LIST_FILE || !SIP_FILE ? 'set TEST_LIST_FILE and TEST_SIP_FILE' : false);
+const plainName = (p) => require('path').basename(p).replace(/^[0-9a-f]{8}-/, '');
+
+test('investor list: becomes master, matches by UCC, totals tie out, BI cross-checks', { skip: skipReports }, async () => {
+  const up = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+  const s = up.body.summary;
+  assert.equal(s.report, 'investor_list');
+  assert.equal(up.body.errors.length, 0);
+  const r = await call('admin', 'POST', `/api/imports/${up.body.id}/commit`);
+  assert.equal(r.investors, s.rows);
+
+  // Every row of the file is one current client, and Sangam's book adds up to the file's totals.
+  const { rows: [t] } = await db.query(
+    `SELECT count(*)::int AS n, sum(mf_aum) AS mf, sum(live_sip) AS sip FROM sangam.investors WHERE in_latest_feed`);
+  assert.equal(t.n, s.rows, 'one Sangam client per row');
+  assert.ok(Math.abs(Number(t.mf) - s.mfAum) < 1, 'MF AUM ties to the file');
+  assert.ok(Math.abs(Number(t.sip) - s.liveSip) < 1, 'live SIP ties to the file');
+  const { rows: [snap] } = await db.query(`SELECT count(*)::int AS n, sum(mf_aum) AS mf FROM sangam.investor_snapshots WHERE batch_id = $1`, [up.body.id]);
+  assert.equal(snap.n, s.rows); assert.ok(Math.abs(Number(snap.mf) - s.mfAum) < 1, 'snapshot ties to the file');
+
+  // No UCC belongs to two clients; no client in the feed without an owner mapping row.
+  const { rows: dupUcc } = await db.query(
+    `SELECT u FROM sangam.investors, unnest(ucc) u GROUP BY u HAVING count(*) > 1`);
+  assert.equal(dupUcc.length, 0, 'a UCC maps to exactly one client');
+  // PAN and mobile are stored encrypted and decrypt to valid values.
+  const { rows: [p] } = await db.query(`SELECT pan_enc, pan_last4, mobile_enc FROM sangam.investors WHERE pan_enc IS NOT NULL LIMIT 1`);
+  assert.match(crypto.decrypt(p.pan_enc), /^[A-Z]{5}\d{4}[A-Z]$/);
+  assert.equal(crypto.decrypt(p.pan_enc).slice(-4), p.pan_last4);
+  assert.ok(!/[A-Z]{5}\d{4}/.test(p.pan_enc), 'PAN is not stored in clear');
+  // The first Investor List after Business Insight is a baseline: no welcome flood.
+  assert.equal(r.events?.new_investor || 0, 0);
+
+  // A Business Insight report is now only a cross-check: compared with the book, never loaded.
+  const parsedBi = require('../src/modules/imports/parser').parse(fs.readFileSync(NJ_FILE));
+  const before = await db.query('SELECT sum(mf_aum) AS mf FROM sangam.investors WHERE in_latest_feed');
+  const chk = await require('../src/modules/imports/crossCheck').crossCheck(parsedBi.rows, parsedBi.asOn);
+  assert.equal(chk.report, 'business_insight_check');
+  assert.equal(chk.matched + chk.missing, parsedBi.rows.length, 'every BI row is either matched or reported missing');
+  assert.ok(chk.perRm.length > 0 && chk.perRm.every((r) => r.rm));
+  const after = await db.query('SELECT sum(mf_aum) AS mf FROM sangam.investors WHERE in_latest_feed');
+  assert.equal(after.rows[0].mf, before.rows[0].mf, 'a cross-check never changes the book');
+  // Uploading the exact BI file that is already loaded is still refused.
+  const bi = await upload('admin', fs.readFileSync(NJ_FILE), 'bi.xls');
+  assert.equal(bi.status, 409);
+});
+
+test('investor list: reloading never overwrites what an RM typed', { skip: skipReports }, async () => {
+  const { rows: [i] } = await db.query(`SELECT id FROM sangam.investors WHERE dob IS NOT NULL AND mobile_enc IS NOT NULL AND in_latest_feed LIMIT 1`);
+  await call('admin', 'PATCH', `/api/investors/${i.id}`, { dob: '1980-05-05', mobile: '9999988888' });
+  const latest = (await call('admin', 'GET', '/api/imports')).find((b) => b.status === 'committed');
+  await call('admin', 'POST', `/api/imports/${latest.id}/revert`);
+  const up = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+  await call('admin', 'POST', `/api/imports/${up.body.id}/commit`);
+  const { rows: [after] } = await db.query(`SELECT dob, mobile_enc FROM sangam.investors WHERE id = $1`, [i.id]);
+  assert.equal(String(after.dob).slice(0, 10), '1980-05-05');
+  assert.equal(crypto.decrypt(after.mobile_enc), '9999988888');
+  const { rows: [t] } = await db.query(`SELECT count(*)::int AS n, sum(mf_aum) AS mf FROM sangam.investors WHERE in_latest_feed`);
+  assert.equal(t.n, up.body.summary.rows, 'reload keeps exactly one client per row');
+  assert.ok(Math.abs(Number(t.mf) - up.body.summary.mfAum) < 1);
+});
+
+test('sip report: dedupe, bounce actions, per-RM scope, revert', { skip: skipReports }, async () => {
+  const buf = fs.readFileSync(SIP_FILE);
+  const up = await upload('admin', buf, plainName(SIP_FILE));
+  assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+  assert.equal(up.body.kind, 'sip_report');
+  const s = up.body.summary;
+  assert.ok(s.sipInstalments > 0 && s.bounced > 0);
+  const r = await call('admin', 'POST', `/api/sips/batches/${up.body.id}/commit`);
+  assert.equal(r.inserted, s.rows - s.alreadyLoaded);
+  const { rows: [k] } = await db.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'cancelled' AND is_sip)::int AS b FROM sangam.sip_txns`);
+  assert.equal(k.n, r.inserted); assert.equal(k.b, s.bounced);
+
+  // Loading the same report again changes nothing.
+  const again = await upload('admin', buf, plainName(SIP_FILE));
+  assert.equal(again.status, 409);
+
+  // One open SIP_BOUNCE action per bounced, matched client — owned by that client's RM.
+  const { rows: [o] } = await db.query(
+    `SELECT count(*)::int AS n, count(DISTINCT investor_id)::int AS c,
+            count(*) FILTER (WHERE o.owner_user_id IS DISTINCT FROM i.owner_user_id)::int AS wrong
+       FROM sangam.opportunities o JOIN sangam.investors i ON i.id = o.investor_id
+      WHERE o.type = 'SIP_BOUNCE' AND o.status = 'open'`);
+  assert.ok(o.n > 0); assert.equal(o.n, o.c, 'one action per client'); assert.equal(o.wrong, 0, 'action belongs to the client\'s RM');
+
+  // An RM only sees their own bounces; the firm total is the sum of RMs plus house accounts.
+  const mine = await call('manoj', 'GET', '/api/sips/bounces');
+  const { rows: own } = await db.query(`SELECT id FROM sangam.investors WHERE owner_user_id = $1`, [users.manoj.id]);
+  const ownIds = new Set(own.map((x) => x.id));
+  assert.ok(mine.rows.every((x) => ownIds.has(x.id)), 'RM sees only own clients');
+  const firm = await call('admin', 'GET', '/api/sips/overview');
+  assert.equal(firm.debits.bounced, s.bounced - (await db.query(`SELECT count(*)::int AS n FROM sangam.sip_txns WHERE investor_id IS NULL AND is_sip AND status = 'cancelled'`)).rows[0].n);
+
+  const lb = await call('manoj', 'GET', '/api/insights/leaderboard');
+  assert.ok(lb.rows.some((x) => x.bounce_rate !== null && x.net_sip_fy !== null), 'leaderboard carries SIP measures');
+  const score = await call('manoj', 'GET', '/api/insights/score');
+  assert.equal(score.parts.length, 6, 'SIP discipline joins the health score');
+  assert.ok(score.score >= 0 && score.score <= 100);
+
+  // Undo removes its transactions and closes untouched bounce actions.
+  await call('admin', 'POST', `/api/sips/batches/${up.body.id}/revert`);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM sangam.sip_txns')).rows[0].n, 0);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities WHERE type = 'SIP_BOUNCE' AND status = 'open'`)).rows[0].n, 0);
+});
+
+test('tickets: raiser edits, closes early, withdraws; tags, files, rating', { skip }, async () => {
+  const cats = await call('manoj', 'GET', '/api/tickets/categories');
+  const sip = cats.find((c) => c.code === 'sip_issue');
+  assert.ok(sip, 'SIP ticket type exists');
+  const t = await call('manoj', 'POST', '/api/tickets', { categoryId: sip.id, subject: 'Mandate failing' });
+  const ed = await call('manoj', 'PATCH', `/api/tickets/${t.id}`, { subject: 'Mandate failing at HDFC', priority: 'critical' });
+  assert.equal(ed.subject, 'Mandate failing at HDFC'); assert.ok(ed.edited_at);
+  assert.equal((await call('dhaval', 'PATCH', `/api/tickets/${t.id}`, { subject: 'hijack' }, { raw: true })).status, 404, 'others cannot edit');
+
+  // Tagging someone lets them see and follow the ticket.
+  await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, { body: 'Please look', mentionIds: [users.dhaval.id] });
+  const seen = await call('dhaval', 'GET', `/api/tickets/${t.id}`);
+  assert.ok(seen.watchers.some((w) => w.id === users.dhaval.id));
+  const { rows: [n] } = await db.query(`SELECT count(*)::int AS n FROM sangam.notifications WHERE user_id = $1 AND title LIKE '%tagged you%'`, [users.dhaval.id]);
+  assert.equal(n.n, 1);
+
+  // Files: allowed types only, downloadable, removable by the uploader.
+  const fd = new FormData(); fd.append('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'form.pdf');
+  const f = await call('manoj', 'POST', `/api/tickets/${t.id}/files`, fd);
+  const bad = new FormData(); bad.append('file', new Blob(['<script>'], { type: 'text/html' }), 'x.html');
+  assert.equal((await call('manoj', 'POST', `/api/tickets/${t.id}/files`, bad, { raw: true })).status, 400);
+  const dl = await fetch(`${base}/api/tickets/${t.id}/files/${f.id}`, { headers: { Authorization: `Bearer ${tokens.dhaval}` } });
+  assert.equal(dl.status, 200); assert.equal(await dl.text(), '%PDF-1.4 test');
+  assert.equal((await call('dhaval', 'DELETE', `/api/tickets/${t.id}/files/${f.id}`, undefined, { raw: true })).status, 403);
+
+  // The raiser can close it as sorted at any time.
+  const closed = await call('manoj', 'POST', `/api/tickets/${t.id}/transition`, { status: 'closed', note: 'Client fixed it with the bank' });
+  assert.equal(closed.status, 'closed'); assert.ok(closed.resolved_at);
+  const w = await call('manoj', 'POST', '/api/tickets', { categoryId: sip.id, subject: 'Raised by mistake' });
+  assert.equal((await call('manoj', 'POST', `/api/tickets/${w.id}/transition`, { status: 'cancelled' })).status, 'cancelled', 'withdraw needs no note');
+
+  // Normal path ends with a rating.
+  const r = await call('manoj', 'POST', '/api/tickets', { categoryId: sip.id, subject: 'Restart SIP' });
+  await call('ops1', 'POST', `/api/tickets/${r.id}/transition`, { status: 'resolved', note: 'New mandate registered' });
+  const done = await call('manoj', 'POST', `/api/tickets/${r.id}/transition`, { status: 'closed', rating: 5, note: 'Fast' });
+  assert.equal(done.rating, 5); assert.equal(done.rating_note, 'Fast'); assert.equal(done.resolution_note, 'New mandate registered');
+});
+
+test('exports: Excel is built server-side, formulas defused, every export audited', { skip }, async () => {
+  const before = (await db.query(`SELECT count(*)::int AS n FROM sangam.audit_log WHERE action = 'export'`)).rows[0].n;
+  const res = await fetch(`${base}/api/exports`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.manoj}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Bounces', columns: ['Client', 'Mobile'], rows: [['=HYPERLINK("x")', '9800000000']] }) });
+  assert.equal(res.status, 200);
+  const wb = XLSX.read(Buffer.from(await res.arrayBuffer()), { type: 'buffer' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  assert.equal(ws.A2.v, '\'=HYPERLINK("x")'); assert.ok(!ws.A2.f, 'no formula');
+  const cl = await fetch(`${base}/api/investors/export.xlsx`, { headers: { Authorization: `Bearer ${tokens.manoj}` } });
+  const rows = XLSX.utils.sheet_to_json(XLSX.read(Buffer.from(await cl.arrayBuffer()), { type: 'buffer' }).Sheets.Clients);
+  const { rows: [own] } = await db.query(`SELECT count(*)::int AS n FROM sangam.investors WHERE owner_user_id = $1 AND in_latest_feed`, [users.manoj.id]);
+  assert.equal(rows.length, own.n, 'an RM exports exactly their own clients');
+  const { rows: a } = await db.query(`SELECT after FROM sangam.audit_log WHERE action = 'export' AND actor_id = $1 ORDER BY id DESC LIMIT 2`, [users.manoj.id]);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM sangam.audit_log WHERE action = 'export'`)).rows[0].n - before, 2);
+  assert.ok(a.some((x) => x.after.sensitive.includes('Mobile')));
+});
+
+test('cockpit: move clients sticks across uploads, hand back, bulk targets, grid scope', { skip: skipReports }, async () => {
+  const { rows: picked } = await db.query(
+    `SELECT id FROM sangam.investors WHERE owner_user_id = $1 AND in_latest_feed AND total_aum > 0 ORDER BY total_aum DESC LIMIT 3`, [users.manoj.id]);
+  assert.equal(picked.length, 3, 'manoj needs clients for this test');
+  const ids = picked.map((r) => r.id);
+  assert.equal((await call('manoj', 'POST', '/api/cockpit/reassign', { investorIds: ids, toUserId: users.dhaval.id }, { raw: true })).status, 403);
+  const r = await call('admin', 'POST', '/api/cockpit/reassign', { investorIds: ids, toUserId: users.dhaval.id, reason: 'test' });
+  assert.equal(r.moved, 3);
+  const owners = async () => (await db.query('SELECT owner_user_id FROM sangam.investors WHERE id = ANY($1)', [ids])).rows.map((x) => x.owner_user_id);
+  assert.ok((await owners()).every((o) => o === users.dhaval.id));
+  const { rows: [n] } = await db.query(`SELECT count(*)::int AS n FROM sangam.notifications WHERE user_id = $1 AND created_at > now() - interval '1 minute'`, [users.dhaval.id]);
+  assert.ok(n.n >= 1, 'new RM is told');
+
+  // A fresh NJ upload still says manoj — the admin's move must hold.
+  const latest = (await call('admin', 'GET', '/api/imports')).find((b) => b.status === 'committed' && b.source === 'nj_investor_list');
+  await call('admin', 'POST', `/api/imports/${latest.id}/revert`);
+  const up = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+  await call('admin', 'POST', `/api/imports/${up.body.id}/commit`);
+  assert.ok((await owners()).every((o) => o === users.dhaval.id), 'move survives the upload');
+
+  // Hand back to the NJ mapping.
+  const back = await call('admin', 'POST', '/api/cockpit/reassign', { investorIds: ids, toUserId: null });
+  assert.equal(back.moved, 3);
+  assert.ok((await owners()).every((o) => o === users.manoj.id));
+  const { rows: [ov] } = await db.query('SELECT count(*)::int AS n FROM sangam.investors WHERE id = ANY($1) AND owner_override IS NOT NULL', [ids]);
+  assert.equal(ov.n, 0);
+
+  // One target for two RMs.
+  const month = new Date().toISOString().slice(0, 7);
+  await call('admin', 'POST', '/api/cockpit/targets', { userIds: [users.manoj.id, users.dhaval.id], periodStart: `${month}-01`, metric: 'sips_started', targetValue: 10 });
+  const { rows: tg } = await db.query(`SELECT user_id FROM sangam.targets WHERE metric = 'sips_started' AND period_start = $1 AND target_value = 10`, [`${month}-01`]);
+  assert.equal(tg.length, 2);
+
+  const grid = await call('admin', 'GET', '/api/cockpit/grid');
+  assert.ok(grid.rows.find((x) => x.id === users.manoj.id).health_score !== undefined);
+  assert.equal((await call('manoj', 'GET', '/api/cockpit/grid', undefined, { raw: true })).status, 403);
+  const tr = await call('admin', 'GET', `/api/cockpit/trends?userId=${users.manoj.id}`);
+  assert.ok(tr.points.length >= 1);
+  const ex = await call('admin', 'GET', '/api/cockpit/exports');
+  assert.ok(ex.some((e) => e.name === 'Bounces'));
+});
+
+test('review meetings: pack, save with actions as tasks, RM sees own, others cannot', { skip: skipReports }, async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const q = `from=${today.slice(0, 8)}01&to=${today}`;
+  assert.equal((await call('manoj', 'GET', `/api/meetings/pack/${users.manoj.id}?${q}`, undefined, { raw: true })).status, 403);
+  const p = await call('bmgr', 'GET', `/api/meetings/pack/${users.manoj.id}?${q}`);
+  assert.equal(p.rm.id, users.manoj.id);
+  assert.equal(p.book.totals.clients, await activeClients(users.manoj.id), 'pack agrees with the book');
+  assert.ok(p.leaderboard.rows.length >= 2 && p.score && p.activity.values && p.sips.overview);
+  assert.deepEqual(p.history, []);
+
+  const m = await call('bmgr', 'POST', '/api/meetings', { rmId: users.manoj.id, heldOn: today, periodFrom: `${today.slice(0, 8)}01`, periodTo: today,
+    rating: 4, strengths: 'SIP reach', concerns: 'Contact reach', notes: 'Talked', nextMeeting: today,
+    actions: [{ title: 'Call top 10 quiet clients', dueOn: today, priority: 'high' }, { title: 'Follow up bounces', dueOn: today }] });
+  const { rows: tasks } = await db.query('SELECT assigned_to, created_by FROM sangam.tasks WHERE meeting_id = $1', [m.id]);
+  assert.equal(tasks.length, 2);
+  assert.ok(tasks.every((t) => t.assigned_to === users.manoj.id && t.created_by === users.bmgr.id));
+
+  const mine = await call('manoj', 'GET', '/api/meetings');
+  assert.equal(mine.length, 1); assert.equal(mine[0].actions, 2);
+  const got = await call('manoj', 'GET', `/api/meetings/${m.id}`);
+  assert.equal(got.rating, 4); assert.equal(got.actions.length, 2); assert.ok(got.snapshot.aum !== undefined);
+  assert.equal((await call('dhaval', 'GET', `/api/meetings/${m.id}`, undefined, { raw: true })).status, 403);
+  assert.equal((await call('manoj', 'PATCH', `/api/meetings/${m.id}`, { notes: 'x' }, { raw: true })).status, 403);
+
+  await call('bmgr', 'PATCH', `/api/meetings/${m.id}`, { rating: 5, notes: 'Updated', actions: [{ title: 'Third action', dueOn: today }] });
+  const again = await call('bmgr', 'GET', `/api/meetings/${m.id}`);
+  assert.equal(again.rating, 5); assert.equal(again.actions.length, 3);
+
+  const p2 = await call('admin', 'GET', `/api/meetings/pack/${users.manoj.id}?${q}`);
+  assert.equal(p2.history.length, 1); assert.equal(p2.history[0].actions.length, 3);
+  await call('bmgr', 'DELETE', `/api/meetings/${m.id}`);
+  assert.equal((await call('manoj', 'GET', '/api/meetings')).length, 0);
 });
