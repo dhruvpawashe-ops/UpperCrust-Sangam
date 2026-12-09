@@ -12,7 +12,8 @@ async function overview(user) {
   const p1 = [];
   const scope = invScope(user, p1);
   const { rows: [book] } = await db.query(
-    `SELECT count(*)::int AS investors, count(DISTINCT household_id)::int AS households,
+    `SELECT count(*) FILTER (WHERE (total_aum > 0 OR live_sip > 0))::int AS investors, count(DISTINCT household_id) FILTER (WHERE (total_aum > 0 OR live_sip > 0))::int AS households,
+            count(*) FILTER (WHERE NOT (total_aum > 0 OR live_sip > 0))::int AS zero_balance,
             coalesce(sum(total_aum),0) AS total_aum, coalesce(sum(mf_aum),0) AS mf_aum,
             coalesce(sum(equity_aum),0) AS equity_aum, coalesce(sum(live_sip),0) AS live_sip,
             count(*) FILTER (WHERE live_sip > 0)::int AS sip_investors,
@@ -92,7 +93,7 @@ async function leaderboard(user) {
   if (user.role === 'branch_manager') { params.push(user.branch_id); where += ` AND u.branch_id = $${params.length}`; }
   const { rows } = await db.query(
     `WITH book AS (
-        SELECT owner_user_id AS uid, count(*)::int AS investors, sum(total_aum) AS aum, sum(live_sip) AS sip,
+        SELECT owner_user_id AS uid, count(*) FILTER (WHERE (total_aum > 0 OR live_sip > 0))::int AS investors, sum(total_aum) AS aum, sum(live_sip) AS sip,
                sum(net_sales_fy) AS net_sales_fy, sum(lumpsum_gap) AS gap,
                count(*) FILTER (WHERE tier IN ('platinum','gold'))::int AS key_clients,
                count(*) FILTER (WHERE tier IN ('platinum','gold') AND last_review_at > now() - interval '120 days')::int AS key_reviewed
@@ -151,7 +152,7 @@ async function leaderboard(user) {
   }
 
   const { rows: [unassigned] } = await db.query(
-    `SELECT count(*)::int AS investors, coalesce(sum(total_aum),0) AS aum
+    `SELECT count(*) FILTER (WHERE (total_aum > 0 OR live_sip > 0))::int AS investors, coalesce(sum(total_aum),0) AS aum
        FROM investors WHERE in_latest_feed AND owner_user_id IS NULL`);
   return { rows, unassigned, quarter };
 }
