@@ -1,6 +1,7 @@
 'use strict';
-// Ready-made call lists for RMs, each built from columns of the NJ report alone:
-// PMS prospects, SIP anniversaries due a step-up, family members not yet active, asset-mix talks, clients sitting on a loss.
+// Ready-made call lists for RMs, each built from columns of the NJ reports:
+// PMS prospects, SIP anniversaries due a step-up, family members not yet active, asset-mix talks, clients sitting on a loss,
+// birthdays this week and minors about to turn 18 (from the Investor List).
 const db = require('../../db/pool');
 const B = require('../../config/business').lists;
 const { todayIST, addDays } = require('../../lib/dates');
@@ -9,7 +10,9 @@ const crypto = require('../../lib/crypto');
 
 const BASE = `FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id`;
 const COLS = `i.id, i.name, i.tier, h.name AS family, u.full_name AS rm_name, i.mf_aum, i.total_aum, i.live_sip, i.topup_sip,
-              i.latest_sip_date, i.equity_pct, i.equity_aum, i.total_investment, i.xirr, i.nj_age_years, i.mobile_enc`;
+              i.latest_sip_date, i.equity_pct, i.equity_aum, i.total_investment, i.xirr, i.nj_age_years, i.mobile_enc, i.dob, i.tax_status`;
+const BIRTHDAY_DAYS = 7; const MINOR_DAYS = 90;
+const nextDays = (n) => Array.from({ length: n }, (_, k) => addDays(todayIST(), k).slice(5));
 
 // Each list: a filter on investors (i), how to sort, and the money figure that sizes it.
 const LISTS = {
@@ -34,6 +37,18 @@ const LISTS = {
     where: () => `i.mf_aum >= ${B.mixMinMfAum} AND (i.equity_pct >= ${B.allEquityPct} OR i.equity_pct < ${B.lowEquityPct})`,
     order: 'i.mf_aum DESC', value: 'i.mf_aum',
     extra: `, i.mf_aum - i.equity_aum AS debt_aum, CASE WHEN i.equity_pct >= ${B.allEquityPct} THEN 'All equity' ELSE 'Mostly debt' END AS issue`,
+  },
+  birthday: {
+    where: (p) => { p.push(nextDays(BIRTHDAY_DAYS)); return `i.dob IS NOT NULL AND to_char(i.dob, 'MM-DD') = ANY($${p.length})`; },
+    // Year-end wrap: dates already passed this year (e.g. Jan while we're in Dec) sort after the rest.
+    order: `to_char(i.dob, 'MM-DD') < to_char(now() AT TIME ZONE 'Asia/Kolkata', 'MM-DD'), to_char(i.dob, 'MM-DD'), i.total_aum DESC`,
+    value: 'i.total_aum',
+    extra: `, date_part('year', age(i.dob))::int + CASE WHEN to_char(i.dob, 'MM-DD') = to_char(now() AT TIME ZONE 'Asia/Kolkata', 'MM-DD') THEN 0 ELSE 1 END AS turning`,
+  },
+  minor: {
+    where: (p) => { p.push(todayIST()); p.push(addDays(todayIST(), MINOR_DAYS));
+      return `i.tax_status ILIKE '%minor%' AND i.dob IS NOT NULL AND (i.dob + interval '18 years')::date BETWEEN $${p.length - 1} AND $${p.length}`; },
+    order: `i.dob`, value: 'i.total_aum', extra: `, (i.dob + interval '18 years')::date AS adult_on`,
   },
   loss: {
     where: () => `i.mf_aum > 0 AND (i.mf_aum < i.total_investment OR i.xirr < 0)`,

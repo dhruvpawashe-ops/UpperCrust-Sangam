@@ -36,7 +36,7 @@ async function book(user, userId) {
 
   const [{ rows: [t] }, months, sipMonths, top, tiers] = await Promise.all([
     db.query(
-      `SELECT count(*)::int AS clients, count(DISTINCT i.household_id)::int AS families,
+      `SELECT count(*) FILTER (WHERE (s.total_aum > 0 OR s.live_sip > 0))::int AS clients, count(DISTINCT i.household_id) FILTER (WHERE (s.total_aum > 0 OR s.live_sip > 0))::int AS families,
               coalesce(sum(s.total_aum),0) AS aum, coalesce(sum(s.mf_aum),0) AS mf_aum, coalesce(sum(s.equity_aum),0) AS equity_aum,
               coalesce(sum(s.total_investment),0) AS invested, coalesce(sum(s.net_investment),0) AS net_investment,
               coalesce(sum(s.live_sip),0) AS live_sip, coalesce(sum(s.topup_sip),0) AS topup_sip, coalesce(sum(s.elss_sip),0) AS elss_sip,
@@ -94,7 +94,7 @@ async function leaderboard() {
   const q = fyQuarter(today);
   const { rows } = await db.query(
     `WITH book AS (
-       SELECT i.owner_user_id AS uid, count(*)::int AS clients, sum(s.total_aum) AS aum, sum(s.live_sip) AS live_sip,
+       SELECT i.owner_user_id AS uid, count(*) FILTER (WHERE (s.total_aum > 0 OR s.live_sip > 0))::int AS clients, sum(s.total_aum) AS aum, sum(s.live_sip) AS live_sip,
               count(*) FILTER (WHERE s.live_sip > 0)::int AS sip_clients, sum(s.mf_aum) - sum(s.total_investment) AS gain,
               sum(s.equity_aum) / NULLIF(sum(s.mf_aum), 0) * 100 AS equity_pct,
               sum(s.xirr * s.mf_aum) FILTER (WHERE s.xirr IS NOT NULL AND s.mf_aum > 0) / NULLIF(sum(s.mf_aum) FILTER (WHERE s.xirr IS NOT NULL AND s.mf_aum > 0), 0) AS xirr,
@@ -105,9 +105,22 @@ async function leaderboard() {
               coalesce(sum(s.live_sip) FILTER (WHERE s.latest_sip_date >= $2), 0) AS sip_added_fy,
               count(*) FILTER (WHERE i.nj_start_date >= $2)::int AS new_clients_fy,
               count(*) FILTER (WHERE ${hasPms('i')})::int AS pms_clients,
-              coalesce(sum(${pmsAum('i')}), 0) AS pms_aum
+              coalesce(sum(${pmsAum('i')}), 0) AS pms_aum,
+              -- Investor List measures (null when only Business Insight reports are loaded)
+              sum(s.gross_sales_fy) AS gross_fy, sum(s.redemptions_fy) AS redemptions_fy,
+              sum(s.sip_gross_fy) AS sip_gross_fy, sum(s.sip_closed_fy) AS sip_closed_fy, sum(s.sip_change_2y) AS sip_change_2y,
+              sum(s.sip_aum) AS sip_aum, sum(s.live_sip_count)::int AS sip_count, sum(s.mf_aum) AS mf_sum,
+              count(*) FILTER (WHERE s.mf_aum > 0)::int AS active_clients,
+              sum(coalesce(s.debt_aum, 0) + coalesce(s.gold_aum, 0) + coalesce(s.cash_aum, 0)) FILTER (WHERE s.debt_aum IS NOT NULL) AS non_equity,
+              count(*) FILTER (WHERE s.mf_aum > 0 AND i.mobile_enc IS NOT NULL AND i.dob IS NOT NULL AND i.pan_last4 IS NOT NULL)::int AS complete_clients,
+              bool_or(s.sip_gross_fy IS NOT NULL) AS has_list
          FROM investor_snapshots s JOIN investors i ON i.id = s.investor_id
         WHERE s.batch_id = $1 GROUP BY i.owner_user_id),
+     sb AS (
+       SELECT i.owner_user_id AS uid, count(*)::int AS debits, count(*) FILTER (WHERE t.status = 'cancelled')::int AS bounced
+         FROM sip_txns t JOIN investors i ON i.id = t.investor_id
+        WHERE t.is_sip AND t.batch_id = (SELECT id FROM sip_batches WHERE status = 'committed' ORDER BY committed_at DESC LIMIT 1)
+        GROUP BY 1),
      crm AS (
        SELECT u.id AS uid,
               (SELECT count(DISTINCT rc.investor_id) FROM quarterly_reviews r JOIN review_coverage rc ON rc.review_id = r.id
@@ -116,8 +129,17 @@ async function leaderboard() {
               (SELECT count(*) FROM opportunities o WHERE o.owner_user_id = u.id AND o.status = 'converted' AND o.closed_at >= now() - interval '30 days')::int AS won_30
          FROM users u)
      SELECT u.id, u.full_name, u.role, b.name AS branch, book.*, crm.q_met, crm.calls_30, crm.won_30,
-            CASE WHEN book.clients > 0 THEN round(100.0 * crm.q_met / book.clients) END AS q_coverage
+            CASE WHEN book.clients > 0 THEN round(100.0 * crm.q_met / book.clients) END AS q_coverage,
+            CASE WHEN book.has_list AND book.gross_fy > 0 THEN round(100 * book.redemptions_fy / book.gross_fy, 1) END AS redemption_ratio,
+            CASE WHEN book.has_list THEN book.sip_gross_fy - book.sip_closed_fy END AS net_sip_fy,
+            CASE WHEN book.has_list AND book.mf_sum > 0 THEN round(100 * book.sip_aum / book.mf_sum, 1) END AS sip_share,
+            CASE WHEN book.has_list AND book.sip_clients > 0 THEN round(book.sip_count::numeric / book.sip_clients, 1) END AS sips_per_client,
+            CASE WHEN book.clients > 0 THEN round(100.0 * book.active_clients / book.clients, 1) END AS activation,
+            CASE WHEN book.has_list AND book.mf_sum > 0 THEN round(100 * book.non_equity / book.mf_sum, 1) END AS non_equity_share,
+            CASE WHEN book.active_clients > 0 THEN round(100.0 * book.complete_clients / book.active_clients, 1) END AS data_complete,
+            sb.debits, sb.bounced, CASE WHEN sb.debits > 0 THEN round(100.0 * sb.bounced / sb.debits, 2) END AS bounce_rate
        FROM users u JOIN book ON book.uid = u.id JOIN crm ON crm.uid = u.id LEFT JOIN branches b ON b.id = u.branch_id
+       LEFT JOIN sb ON sb.uid = u.id
       WHERE u.is_active AND u.role IN ('rm', 'branch_manager')
       ORDER BY book.aum DESC`,
     [batch?.id || null, fyStart(today), addDays(today, -90), q.start, q.end]);

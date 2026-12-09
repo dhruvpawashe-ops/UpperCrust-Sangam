@@ -1,5 +1,6 @@
 'use strict';
-// Book health score, 0–100, per RM: five equal parts, each worth 20 points, each built from the NJ report and Sangam's own records.
+// Book health score, 0–100, per RM: equal parts worth 20 points each, built from the NJ reports and Sangam's own records.
+// SIP discipline counts once a SIP transaction report is loaded; the score is scaled to 100 either way.
 const db = require('../../db/pool');
 const { hasPms } = require('./scope');
 
@@ -11,6 +12,7 @@ const PARTS = [
   ['spread', 'Spread', 'book outside the top 10 clients', (v) => lin(v, 10, 70), 'Full marks when the top 10 hold 30% or less'],
   ['returns', 'Clients in profit', 'AUM above what clients invested', (v) => lin(v, 80, 100), 'Full marks when no client is below cost'],
   ['products', 'Product reach', 'clients holding something beyond mutual funds', (v) => lin(v, 0, 25), 'Full marks at 25% of clients'],
+  ['sipcare', 'SIP discipline', 'SIP debits that went through last month', (v) => lin(v, 90, 99), 'Full marks when 99% of SIP debits go through'],
 ];
 
 async function scores(userIds) {
@@ -26,15 +28,20 @@ async function scores(userIds) {
             100.0 * count(*) FILTER (WHERE last_contacted_at >= now() - interval '90 days') / count(*) AS contact,
             100 - 100.0 * sum(total_aum) FILTER (WHERE rk <= 10) / nullif(sum(total_aum), 0) AS spread,
             100 - 100.0 * coalesce(sum(mf_aum) FILTER (WHERE mf_aum < total_investment), 0) / nullif(sum(mf_aum), 0) AS returns,
-            100.0 * count(*) FILTER (WHERE beyond_mf) / count(*) AS products
+            100.0 * count(*) FILTER (WHERE beyond_mf) / count(*) AS products,
+            (SELECT 100 - 100.0 * count(*) FILTER (WHERE t.status = 'cancelled') / NULLIF(count(*), 0)
+               FROM sip_txns t JOIN investors x ON x.id = t.investor_id
+              WHERE x.owner_user_id = b.uid AND t.is_sip
+                AND t.batch_id = (SELECT id FROM sip_batches WHERE status = 'committed' ORDER BY committed_at DESC LIMIT 1)) AS sipcare
        FROM b GROUP BY uid`, [userIds]);
   const out = {};
   for (const r of rows) {
-    const parts = PARTS.map(([key, label, about, fn, rule]) => {
+    const parts = PARTS.filter(([key]) => key !== 'sipcare' || r.sipcare !== null).map(([key, label, about, fn, rule]) => {
       const value = r[key] === null ? 0 : Number(r[key]);
       return { key, label, about, rule, value, points: fn(value) };
     });
-    out[r.uid] = { score: parts.reduce((a, p) => a + p.points, 0), clients: r.clients, small: r.clients < 20, parts };
+    const raw = parts.reduce((a, p) => a + p.points, 0);
+    out[r.uid] = { score: Math.round((100 * raw) / (20 * parts.length)), clients: r.clients, small: r.clients < 20, parts };
   }
   return out;
 }
