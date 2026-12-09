@@ -1,7 +1,7 @@
 // What each person sees in the sidebar. Kept short on purpose: daily work first, admin last.
 // perm: checked with can(); hideFor: roles that should not see the item (e.g. "My growth" for people without a client book).
 import {
-  Zap, Sun, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
+  Gauge, Zap, Sun, Repeat, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
 } from 'lucide-react';
 
 const LEADERS = ['admin', 'head', 'management'];
@@ -15,6 +15,7 @@ export const FEATURED = [
 export const NAV = [
   { group: 'My work', items: [
     { label: 'Tickets', icon: Ticket, href: '/requests', hint: 'Tickets to operations or colleagues', badge: 'tickets' },
+    { label: 'SIPs', icon: Repeat, href: '/sips', perm: ['sales.work', 'analytics.team'], hint: 'Bounces, closed SIPs, debit calendar' },
     { label: 'To-do', icon: ListChecks, href: '/todo', perm: 'sales.work', hint: 'Suggested calls and your tasks' },
     { label: 'Quarterly reviews', icon: CalendarCheck, href: '/reviews', perm: 'sales.work', hint: 'Meet every client each quarter' },
     { label: 'Leads', icon: Sparkles, href: '/leads', perm: 'sales.work', hint: 'New prospects' },
@@ -24,11 +25,12 @@ export const NAV = [
     { label: 'Cross-sell', icon: Layers, href: '/cross-sell', perm: 'sales.work', hint: 'Insurance, PMS, FD gaps' },
   ] },
   { group: 'Performance', items: [
+    { label: 'Cockpit', icon: Gauge, href: '/cockpit', perm: 'analytics.team', hint: 'RM grid, review meetings, move clients, bulk targets' },
     { label: 'Team', icon: BarChart3, href: '/team', perm: 'analytics.team', hint: 'Leaderboard, discipline, targets, activity' },
     { label: 'Contests', icon: Trophy, href: '/contests', perm: 'contests.manage', hint: 'Competitions among RMs' },
   ] },
   { group: 'Admin', items: [
-    { label: 'NJ data upload', icon: UploadCloud, href: '/data', perm: ['imports.view', 'imports.manage'], hint: 'Weekly Business Insight report' },
+    { label: 'NJ data upload', icon: UploadCloud, href: '/data', perm: ['imports.view', 'imports.manage'], hint: 'Investor List, SIP report, Business Insight' },
     { label: 'Settings', icon: Settings, href: '/settings', perm: 'users.manage', hint: 'People, mapping, SLAs, questions' },
   ] },
 ];
