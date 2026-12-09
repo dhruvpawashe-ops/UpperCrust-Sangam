@@ -1,6 +1,7 @@
 'use strict';
 const router = require('express').Router();
 const svc = require('./service');
+const exports_ = require('../exports/service');
 const { requirePerm } = require('../../middleware/rbac');
 const { parse, z, uuid, dateStr, text, page } = require('../../lib/validate');
 const { ah } = require('../../lib/http');
@@ -19,6 +20,15 @@ const filters = page.extend({
 
 router.get('/', requirePerm('investors.read'), ah(async (req, res) => {
   res.json(await svc.list(req.user, parse(filters, req.query)));
+}));
+
+router.get('/export.xlsx', requirePerm('investors.read'), ah(async (req, res) => {
+  const f = parse(filters, req.query);
+  const data = await svc.exportRows(req.user, f);
+  const { file, buffer } = await exports_.build({ name: 'Clients', ...data }, ctx(req));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file)}`);
+  res.send(buffer);
 }));
 
 router.get('/households/:id', requirePerm('investors.read'), ah(async (req, res) => {

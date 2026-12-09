@@ -41,10 +41,43 @@ async function list(user, f) {
   const { rows } = await db.query(
     `SELECT i.id, i.name, i.tier, h.id AS household_id, h.name AS household, u.full_name AS rm_name, i.rm_code,
             i.total_aum, i.mf_aum, i.equity_pct, i.live_sip, i.net_sales_fy, i.xirr, i.mf_aum - i.total_investment AS gain,
-            i.nj_age_years, i.in_latest_feed, i.last_contacted_at, i.last_review_at
+            i.nj_age_years, i.in_latest_feed, i.last_contacted_at, i.last_review_at, i.owner_override IS NOT NULL AS moved_by_admin
        ${from} WHERE ${where} ORDER BY ${SORTS[f.sort] || SORTS.aum}, i.id
       LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
   return { ...agg, page: f.page, pageSize: f.pageSize, rows };
+}
+
+// Full client list for Excel, same filters and scope as the Clients page. PAN and mobile are decrypted for the export
+// (the route audits every export); RMs only ever get their own clients because buildWhere scopes by owner.
+const EXPORT_COLS = [
+  ['Client', 'name'], ['Family', 'household'], ['RM', 'rm_name'], ['Tier', 'tier'], ['UCC', 'ucc'], ['PAN', 'pan'], ['Mobile', 'mobile'], ['Email', 'email'],
+  ['Birthday', 'dob'], ['Age', 'age_years'], ['Gender', 'gender'], ['Tax status', 'tax_status'], ['City', 'city'],
+  ['Total AUM', 'total_aum'], ['MF AUM', 'mf_aum'], ['Equity AUM', 'equity_aum'], ['Debt AUM', 'debt_aum'], ['Gold AUM', 'gold_aum'], ['Cash AUM', 'cash_aum'],
+  ['Equity %', 'equity_pct'], ['Invested', 'total_investment'], ['Gain', 'gain'], ['XIRR %', 'xirr'],
+  ['Live SIP', 'live_sip'], ['SIP count', 'live_sip_count'], ['SIP AUM', 'sip_aum'], ['SIPs started FY', 'sip_gross_fy'], ['SIPs closed FY', 'sip_closed_fy'],
+  ['Net sales FY', 'net_sales_fy'], ['Redemptions FY', 'redemptions_fy'], ['SWP', 'swp_amount'],
+  ['PMS AUM', 'pms_aum'], ['With NJ since (years)', 'nj_account_years'], ['Last contacted', 'last_contacted_at'], ['Last review', 'last_review_at'],
+];
+const EXPORT_MAX = 20000;
+const TEXT_COLS = new Set(['ucc', 'pan', 'mobile', 'email', 'name', 'household']); // kept as text so Excel keeps leading zeros
+async function exportRows(user, f) {
+  const params = [];
+  const where = buildWhere(user, f, params);
+  params.push(EXPORT_MAX);
+  const { rows } = await db.query(
+    `SELECT i.*, h.name AS household, u.full_name AS rm_name, i.mf_aum - i.total_investment AS gain
+       FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id
+      WHERE ${where} ORDER BY ${SORTS[f.sort] || SORTS.aum}, i.id LIMIT $${params.length}`, params);
+  const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+  const day = (v) => (v ? new Date(v).toISOString().slice(0, 10) : null);
+  return {
+    columns: EXPORT_COLS.map(([l]) => l),
+    rows: rows.map((r) => {
+      const x = { ...r, pan: crypto.decrypt(r.pan_enc), mobile: crypto.decrypt(r.mobile_enc), email: crypto.decrypt(r.email_enc),
+        ucc: (r.ucc || []).join(', '), dob: day(r.dob), last_contacted_at: day(r.last_contacted_at), last_review_at: day(r.last_review_at) };
+      return EXPORT_COLS.map(([, k]) => (TEXT_COLS.has(k) ? x[k] ?? null : typeof x[k] === 'string' && /^-?\d+(\.\d+)?$/.test(x[k]) ? num(x[k]) : x[k] ?? null));
+    }),
+  };
 }
 
 function decryptProfile(inv) {
@@ -132,4 +165,4 @@ async function household(user, id) {
   return { household: h, members: rows };
 }
 
-module.exports = { list, get360, updateProfile, revealPan, household };
+module.exports = { exportRows, list, get360, updateProfile, revealPan, household };
