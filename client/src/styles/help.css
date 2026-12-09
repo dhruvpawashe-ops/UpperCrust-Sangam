@@ -1,0 +1,45 @@
+/* Guided tour: a soft light scrim with a cut-out around the thing being shown, and a step card. */
+.tour { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
+.tour-scrim { position: absolute; inset: 0; background: rgba(20, 45, 75, .28); pointer-events: auto; animation: tour-fade .25s both; }
+.tour-spot { position: absolute; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(20, 45, 75, .28), 0 0 0 3px #7fb2dc, 0 0 0 9px rgba(127, 178, 220, .25);
+  transition: top .4s cubic-bezier(.6, 0, .25, 1), left .4s cubic-bezier(.6, 0, .25, 1), width .4s cubic-bezier(.6, 0, .25, 1), height .4s cubic-bezier(.6, 0, .25, 1); }
+.tour-spot::after { content: ''; position: absolute; inset: -6px; border-radius: 18px; border: 2px solid #7fb2dc; animation: tour-pulse 1.8s ease-out infinite; }
+.tour-card { position: fixed; width: 340px; max-width: calc(100vw - 24px); background: #fff; border: 1px solid var(--bdr); border-radius: 16px; padding: 18px 18px 14px;
+  box-shadow: 0 18px 48px rgba(20, 45, 75, .2); pointer-events: auto; opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; }
+.tour-card.on { opacity: 1; transform: none; }
+.tour-card.centre { top: 50%; left: 50%; transform: translate(-50%, calc(-50% + 8px)); }
+.tour-card.centre.on { transform: translate(-50%, -50%); }
+.tour-card.dock { left: 12px; right: 12px; bottom: 12px; width: auto; }
+.tour-x { position: absolute; top: 10px; right: 10px; background: none; border: none; color: var(--ink4); cursor: pointer; padding: 4px; border-radius: 6px; }
+.tour-n { font-size: var(--t-xs); color: var(--gold2); font-weight: 600; }
+.tour-t { font-size: 17px; font-weight: 700; color: var(--ink); margin: 3px 26px 6px 0; }
+.tour-b { font-size: var(--t-sm); color: var(--ink2); line-height: 1.55; margin: 0; }
+.tour-bar { height: 3px; background: var(--sur3); border-radius: 2px; margin: 14px 0 12px; overflow: hidden; }
+.tour-bar i { display: block; height: 100%; background: linear-gradient(90deg, #7fb2dc, #efbf6e); transition: width .4s; }
+.tour-acts { display: flex; justify-content: space-between; gap: 8px; }
+@keyframes tour-fade { from { opacity: 0; } }
+@keyframes tour-pulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card, .tour-bar i { transition: none; } .tour-spot::after { animation: none; } }
+
+/* Help and FAQs */
+.help-hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; margin-bottom: 18px; }
+.help-tour { display: flex; align-items: center; gap: 16px; padding: 22px; border-radius: var(--r2); background: linear-gradient(135deg, #e4f0fa, #fdf3e2); border: 1px solid var(--gbdr); cursor: pointer; text-align: left; font: inherit; color: var(--ink); }
+.help-tour:hover { border-color: var(--gold4); }
+.help-tour .ic { width: 52px; height: 52px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--gold2); flex: none; box-shadow: var(--sh); }
+.help-tour .t { font-size: 17px; font-weight: 700; } .help-tour .s { font-size: var(--t-sm); color: var(--ink3); margin-top: 2px; }
+.help-search { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 18px 20px; border-radius: var(--r2); background: var(--sur); border: 1px solid var(--bdr); }
+.help-search .in { position: relative; } .help-search .in svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 17px; color: var(--ink4); }
+.help-search input { padding-left: 38px; }
+.help-cats { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.faq-sec { margin-bottom: 18px; }
+.faq-sec h3 { font-size: var(--t-md); margin: 0 0 8px; color: var(--ink2); }
+.faq { background: var(--sur); border: 1px solid var(--bdr); border-radius: var(--r); margin-bottom: 8px; overflow: hidden; }
+.faq summary { list-style: none; cursor: pointer; padding: 13px 16px; font-weight: 600; font-size: var(--t-base); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary svg { flex: none; color: var(--ink4); transition: transform .2s; }
+.faq[open] summary svg { transform: rotate(180deg); }
+.faq[open] summary { color: var(--gold); }
+.faq .a { padding: 0 16px 14px; color: var(--ink2); font-size: var(--t-sm); line-height: 1.6; }
+.faq .a .link { display: inline-block; margin-top: 6px; font-weight: 600; }
+.faq mark { background: #fdf3e2; color: inherit; border-radius: 3px; padding: 0 1px; }
+@media (max-width: 720px) { .help-hero { grid-template-columns: 1fr; } .help-tour { padding: 18px; } }
