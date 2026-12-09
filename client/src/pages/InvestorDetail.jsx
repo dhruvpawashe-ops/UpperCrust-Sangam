@@ -15,6 +15,8 @@ import CloseAction from '../components/domain/CloseAction';
 import ProfileForm from '../components/domain/ProfileForm';
 import Holdings from '../components/domain/Holdings';
 import Brief from '../components/domain/Brief';
+import NjProfile from '../components/domain/NjProfile';
+import ClientSips from '../components/domain/ClientSips';
 import WhatsApp from '../components/ui/WhatsApp';
 import { DRAFTS } from '../lib/messages';
 import { api } from '../lib/api';
@@ -59,11 +61,12 @@ export default function InvestorDetail() {
         <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'task' })}><ListChecks />New task</button>
         {can('tickets.raise') && <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'ticket' })}><LifeBuoy />Raise ticket</button>}
       </div>
-      <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['wealth', `Wealth · ${data.holdings.filter((h) => h.status === 'active').length}`], ['actions', `Actions · ${open.length}`], ['interactions', `Interactions · ${data.activities.length}`],
+      <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['wealth', `Wealth · ${data.holdings.filter((h) => h.status === 'active').length}`], ['sips', 'SIPs'], ['actions', `Actions · ${open.length}`], ['interactions', `Interactions · ${data.activities.length}`],
         ['reviews', `Reviews · ${data.reviews.length}`], ['service', `Tasks & requests · ${data.tasks.length + data.tickets.length}`], ['profile', 'Profile']]} />
       <div style={{ marginTop: 12 }}>
         {tab === 'overview' && can('sales.work') && <Brief data={data} />}
         {tab === 'wealth' && <Holdings investor={i} holdings={data.holdings} onChanged={reload} />}
+        {tab === 'sips' && <ClientSips investor={i} />}
         {tab === 'overview' && (
           <div className="g21">
             <div className="stack">
@@ -83,6 +86,7 @@ export default function InvestorDetail() {
               </div>
             </div>
             <div className="stack">
+              <NjProfile i={i} />
               <div className="panel">
                 <div className="panel-t" style={{ display: 'flex' }}>Family · {data.household.length}<span className="link" style={{ marginLeft: 'auto', fontSize: 11 }} onClick={() => nav(`/households/${i.household_id}`)}>Family view →</span></div>
                 <ul className="items">{data.household.map((m) => (

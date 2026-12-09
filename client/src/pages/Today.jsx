@@ -1,6 +1,6 @@
 // Home for RMs: my book at a glance, what needs me, who to call first, what changed, and my quarter.
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, CalendarClock, ChevronsUp, Gem, Ticket, CalendarCheck, ListChecks, PhoneCall, Repeat, Trophy, TrendingDown, UserX } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarClock, ChevronsUp, Gem, Gift, Ticket, UserCheck, CalendarCheck, ListChecks, PhoneCall, Repeat, Trophy, TrendingDown, UserX } from 'lucide-react';
 import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
@@ -31,9 +31,11 @@ function SalesHome({ title }) {
     api.get('/api/analytics/overview'), api.get('/api/opportunities', { pageSize: 6 }), api.get('/api/tasks', { view: 'mine' }),
     api.get('/api/analytics/changes'), api.get('/api/reviews/coverage'), api.get('/api/contests'),
     api.get('/api/insights/book'), api.get('/api/tickets/summary'), api.get('/api/insights/lists'), api.get('/api/holdings/due'),
+    api.get('/api/sips/overview').catch(() => null),
   ]), []);
   if (!data) return <AppShell title={title}><Spinner /></AppShell>;
-  const [ov, opps, tasks, changes, cov, contests, ins, tix, lists, due] = data;
+  const [ov, opps, tasks, changes, cov, contests, ins, tix, lists, due, sips] = data;
+  const sipb = sips?.period && { clients: sips.debits?.bounced_clients || 0, amount: sips.debits?.bounced_amount, label: `${fdate(sips.period.from)} – ${fdate(sips.period.to)}` };
   const fy = ins.batch?.salesFy?.label || 'report FY';
   const b = ov.book;
   const tiers = TIER_ORDER.map((t) => ov.tiers.find((x) => x.tier === t) || { tier: t, n: 0, aum: 0 });
@@ -58,6 +60,9 @@ function SalesHome({ title }) {
       <Insights items={[
         tix.for_me > 0 && { icon: Ticket, tone: tix.for_me_late ? 'red' : '', title: `${num(tix.for_me)} ${tix.for_me === 1 ? "ticket" : "tickets"} waiting for you`, sub: tix.for_me_late ? `${num(tix.for_me_late)} past their deadline` : 'Open your tickets', onClick: () => nav('/requests') },
         due.length > 0 && { icon: CalendarClock, tone: 'amb', title: `${num(due.length)} maturities & renewals coming up`, sub: `Next: ${due[0].client} — ${due[0].event.toLowerCase()} ${fdate(due[0].on_date)}`, onClick: () => nav('/growth?tab=lists&list=due') },
+        sipb?.clients > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(sipb.clients)} clients had a SIP bounce`, sub: `${fc(sipb.amount)} missed in ${sipb.label} — call before the next date`, onClick: () => nav('/sips?tab=bounces') },
+        lists.birthday?.n > 0 && { icon: Gift, tone: 'gold', title: `${num(lists.birthday.n)} client birthdays this week`, sub: 'Send a wish on WhatsApp', onClick: () => nav('/growth?tab=lists&list=birthday') },
+        lists.minor?.n > 0 && { icon: UserCheck, tone: 'amb', title: `${num(lists.minor.n)} minors turn 18 in 90 days`, sub: 'Move KYC, bank and SIPs to the adult', onClick: () => nav('/growth?tab=lists&list=minor') },
         lists.stepup?.n > 0 && { icon: ChevronsUp, tone: 'grn', title: `${num(lists.stepup.n)} SIP anniversaries this month`, sub: `Ask for a step-up — up to +${fc(lists.stepup.value)}/month`, onClick: () => nav('/growth?tab=lists&list=stepup') },
         lists.pms?.n > 0 && { icon: Gem, title: `${num(lists.pms.n)} clients ready for PMS`, sub: `${fc(lists.pms.value)} in mutual funds, no PMS yet`, onClick: () => nav('/growth?tab=lists&list=pms') },
         opps.overdue > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(opps.overdue)} suggested calls are overdue`, sub: 'Open your To-do and start from the top', onClick: () => nav('/todo?overdue=true') },

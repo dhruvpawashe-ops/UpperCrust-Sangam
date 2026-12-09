@@ -11,19 +11,7 @@ import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { fc, fdate, num, pct } from '../lib/formatters';
-
-const pctF = (v) => pct(v, 1);
-// [key, label, format, group]
-const MEASURES = [
-  ['aum', 'Book (AUM)', fc, 'Book'], ['live_sip', 'Live SIP', fc, 'Book'], ['sip_clients', 'SIP clients', num, 'Book'],
-  ['gain', 'Unrealised gain', fc, 'Book'], ['pms_clients', 'PMS clients', num, 'Book'], ['pms_aum', 'PMS AUM', fc, 'Book'], ['xirr', 'Client returns (XIRR)', pctF, 'Book'], ['clients', 'Clients', num, 'Book'],
-  ['sips_started_fy', 'SIPs started this FY', num, 'Growth'], ['sip_added_fy', 'SIP amount started this FY', fc, 'Growth'],
-  ['sips_started_90', 'SIPs started (90 days)', num, 'Growth'], ['new_clients_fy', 'New clients this FY', num, 'Growth'],
-  ['fy_net_sales', 'Net sales (report FY)', fc, 'Sales'], ['fy_lumpsum', 'Lumpsum (report FY)', fc, 'Sales'],
-  ['fy_sip_inflow', 'Live SIP amount (report FY)', fc, 'Sales'], ['fy_tax_sales', 'ELSS sales (report FY)', fc, 'Sales'],
-  ['q_coverage', 'Quarterly reviews done %', (v) => pct(v, 0), 'Effort'], ['calls_30', 'Calls & meetings (30 days)', num, 'Effort'],
-  ['won_30', 'Suggestions won (30 days)', num, 'Effort'],
-];
+import { GROUPS, MEASURES, RATIOS } from '../lib/measures';
 
 export default function Leaderboard() {
   const nav = useNavigate();
@@ -31,8 +19,13 @@ export default function Leaderboard() {
   const [f, set] = useFilters({ by: 'aum' });
   const [group, setGroup] = useState(MEASURES.find((m) => m[0] === f.by)?.[3] || 'Book');
   const { data } = useApi(() => api.get('/api/insights/leaderboard'), []);
-  const [key, label, fmt] = MEASURES.find((m) => m[0] === f.by) || MEASURES[0];
-  const sorted = useMemo(() => (data ? [...data.rows].sort((a, b) => Number(b[key] ?? -1e18) - Number(a[key] ?? -1e18)) : []), [data, key]);
+  const [key, label, fmt, , lower] = MEASURES.find((m) => m[0] === f.by) || MEASURES[0];
+  // Lower-is-better measures rank the smallest first; RMs with no figure always go last.
+  const sorted = useMemo(() => (data ? [...data.rows].sort((a, b) => {
+    const x = a[key] == null ? null : Number(a[key]); const y = b[key] == null ? null : Number(b[key]);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return lower ? x - y : y - x;
+  }) : []), [data, key, lower]);
   if (!data) return <AppShell title="Leaderboard"><Spinner /></AppShell>;
   const me = sorted.findIndex((r) => r.id === user.id);
   const total = sorted.reduce((a, r) => a + (Number(r[key]) || 0), 0);
@@ -43,7 +36,7 @@ export default function Leaderboard() {
   return (
     <AppShell title="Leaderboard" subtitle={`All RMs · NJ report of ${fdate(data.asOn)} · sales columns are ${data.salesFy?.label || 'the report FY'}`}>
       <div className="tabs sub" style={{ marginBottom: 10 }}>
-        {['Book', 'Growth', 'Sales', 'Effort'].map((g) => (
+        {GROUPS.map((g) => (
           <button key={g} className={`tab${group === g ? ' active' : ''}`} onClick={() => { setGroup(g); set({ by: MEASURES.find((m) => m[3] === g)[0] }); }}>{g}</button>))}
       </div>
       <div className="chips" style={{ marginBottom: 16 }}>
@@ -67,15 +60,15 @@ export default function Leaderboard() {
         </div>
       </div>
 
-      <div className="g21">
+      <div className={RATIOS.has(key) ? '' : 'g21'}>
         <ChartCard title={`${label} — every RM`} sub="Your bar is green · click a bar to open that RM's growth page" height={Math.max(300, sorted.length * 28)}>
           <BarChart horizontal labels={sorted.map((r) => r.full_name)} values={sorted.map((r) => Number(r[key]) || 0)} format={fmt}
             colors={sorted.map((r) => (r.id === user.id ? GREEN : GOLD))} onPick={(i) => open(sorted[i])} />
         </ChartCard>
-        <ChartCard title="Share of the firm" sub={label} height={Math.max(300, sorted.length * 28)}>
+        {!RATIOS.has(key) && <ChartCard title="Share of the firm" sub={label} height={Math.max(300, sorted.length * 28)}>
           <DonutChart legend={false} labels={sorted.map((r) => r.full_name)} values={sorted.map((r) => Math.max(Number(r[key]) || 0, 0))} format={fmt}
             colors={sorted.map((r, i) => (r.id === user.id ? GREEN : PALETTE[i % PALETTE.length]))} center={{ value: fmt(total), label: 'all RMs' }} onPick={(i) => open(sorted[i])} />
-        </ChartCard>
+        </ChartCard>}
       </div>
 
       <DataTable title="All measures" sub="Click a column to sort" rows={data.rows} onRowClick={open} initialSort={{ key, dir: 'desc' }} rowClass={(r) => (r.id === user.id ? 'me' : '')}
@@ -88,6 +81,9 @@ export default function Leaderboard() {
           { key: 'fy_net_sales', label: `Net sales ${data.salesFy?.label?.replace('FY ', '') || ''}`, align: 'r', sort: true, render: (r) => fc(r.fy_net_sales) },
           { key: 'xirr', label: 'XIRR', align: 'r', sort: true, render: (r) => pct(r.xirr, 1) },
           { key: 'q_coverage', label: 'Reviews', align: 'r', sort: true, render: (r) => pct(r.q_coverage, 0) },
+          { key: 'net_sip_fy', label: 'Net SIP FY', align: 'r', sort: true, render: (r) => fc(r.net_sip_fy) },
+          { key: 'bounce_rate', label: 'Bounce %', align: 'r', sort: true, render: (r) => pct(r.bounce_rate, 2) },
+          { key: 'redemption_ratio', label: 'Redemptions %', align: 'r', sort: true, render: (r) => pct(r.redemption_ratio, 1) },
           { key: 'calls_30', label: 'Calls 30d', align: 'r', sort: true, render: (r) => num(r.calls_30) },
         ]} />
     </AppShell>

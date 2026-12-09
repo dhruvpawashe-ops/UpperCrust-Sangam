@@ -1,4 +1,4 @@
-// Call lists: five ready-made lists built straight from the NJ report, sized and sorted by what's at stake.
+// Call lists: ready-made lists built straight from the NJ reports, sized and sorted by what's at stake.
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
@@ -45,6 +45,14 @@ const LISTS = {
       { key: 'gain', label: 'Gain / loss', align: 'r', render: (r) => <span className={r.gain < 0 ? 'neg' : ''}>{fc(r.gain)}</span> },
       { key: 'xirr', label: 'XIRR', align: 'r', render: (r) => <span className={r.xirr < 0 ? 'neg' : ''}>{pct(r.xirr, 1)}</span> }] },
 };
+LISTS.birthday = { label: 'Birthdays this week', sub: () => 'send a wish on WhatsApp', tone: 'gold',
+  why: () => 'Clients with a birthday in the next 7 days (from the NJ Investor List). A short wish keeps the relationship warm.',
+  cols: [client, { key: 'dob', label: 'Birthday', render: (r) => <>{new Date(r.dob).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}<div className="small muted">turns {r.turning}</div></> },
+    { key: 'total_aum', label: 'AUM', align: 'r', render: (r) => fc(r.total_aum) }] };
+LISTS.minor = { label: 'Minors turning 18', sub: () => 'next 90 days', tone: 'amb',
+  why: () => 'Accounts held on behalf of a minor who turns 18 soon. KYC, bank and SIP mandates must move to the adult, or the SIPs stop.',
+  cols: [client, { key: 'adult_on', label: 'Turns 18 on', render: (r) => fdate(r.adult_on) },
+    { key: 'live_sip', label: 'Live SIP', align: 'r', render: (r) => fc(r.live_sip) }, { key: 'total_aum', label: 'AUM', align: 'r', render: (r) => fc(r.total_aum) }] };
 // Holdings coming due — built from what RMs record, not the NJ report.
 LISTS.due = { label: 'Maturities & renewals', sub: (c) => `next ${c.days} days`, tone: '',
   why: () => 'FDs and bonds maturing (money to reinvest) and policies due for premium or renewal, from the holdings you have recorded.',

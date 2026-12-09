@@ -7,7 +7,9 @@ import DataTable, { Pager } from '../components/ui/DataTable';
 import { ChartCard, BarChart, DonutChart } from '../components/ui/Charts';
 import { Select, Tier } from '../components/ui/bits';
 import InvestorDrawer from '../components/domain/InvestorDrawer';
-import { api } from '../lib/api';
+import toast from 'react-hot-toast';
+import { Download } from 'lucide-react';
+import { api, download } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
@@ -70,10 +72,12 @@ export default function Investors() {
           options={[['__house', 'House accounts (no RM)'], ...salesPeople.map((u) => [u.id, u.full_name])]} />}
         <Select value={f.sort} onChange={(v) => set({ sort: v })} blank="Sort: AUM" options={[['sip', 'Sort: SIP'], ['gain', 'Sort: gain'], ['xirr', 'Sort: XIRR'], ['name', 'Sort: name'], ['contacted', 'Sort: least recently contacted']]} />
         <Select value={f.inFeed} onChange={(v) => set({ inFeed: v })} blank="In latest NJ report" options={[['all', 'Include left NJ feed']]} />
+        <button className="btn btn-sm" disabled={!d?.total} title="Every client matching these filters, with PAN, mobile, birthday and all NJ figures"
+          onClick={() => download('/api/investors/export.xlsx', { ...f, page: undefined }, 'Clients.xlsx').catch((e) => toast.error(e.message))}><Download />Excel ({num(d?.total)})</button>
         {(f.tier || f.segment || f.ownerId || f.unassigned || f.q) && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(''); set({ tier: undefined, segment: undefined, ownerId: undefined, unassigned: undefined, q: undefined }); }}>Clear filters</button>}
       </div>
       {!d ? <Spinner /> : (
-        <DataTable rows={d.rows} onRowClick={(r) => setDrawer(r.id)} empty="No investors match."
+        <DataTable rows={d.rows} noExport onRowClick={(r) => setDrawer(r.id)} empty="No investors match."
           cols={[
             { key: 'name', label: 'Investor', render: (r) => <><b>{r.name}</b> <Tier t={r.tier} /><div className="small muted">{r.household}</div></> },
             { key: 'rm_name', label: 'RM', render: (r) => r.rm_name || <span className="muted">House</span> },
