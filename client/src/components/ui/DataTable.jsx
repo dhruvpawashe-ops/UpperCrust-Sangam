@@ -1,9 +1,21 @@
-// Saarthi-style table (.tbl / .tbl-hd / .tbl-inner) with client-side sorting.
-// cols: [{ key, label, render(row), align: 'r', sort: true | fn(row), nowrap: true }]
+// Saarthi-style table (.tbl / .tbl-hd / .tbl-inner) with client-side sorting and an Excel button.
+// cols: [{ key, label, render(row), align: 'r', sort: true | fn(row), nowrap: true, exportValue(row), noExport }]
+// Excel takes every labelled column (raw row[key] unless exportValue is given) plus any extra exportCols.
 import { useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Download } from 'lucide-react';
+import { exportExcel } from '../../lib/api';
+
+const plain = (v) => {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number' || typeof v === 'boolean') return v;
+  if (typeof v === 'string') return /^-?\d+(\.\d+)?$/.test(v) && v.length < 16 && !/^0\d/.test(v) ? Number(v) : v;
+  if (Array.isArray(v)) return v.join(', ');
+  return null;
+};
 
 export default function DataTable({ title, sub, actions, cols, rows, onRowClick, rowClass, empty = 'Nothing to show yet.',
-  footer, initialSort, maxHeight, flush }) {
+  footer, initialSort, maxHeight, flush, exportName, exportCols = [], noExport }) {
   const [sort, setSort] = useState(initialSort || null);
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -30,12 +42,24 @@ export default function DataTable({ title, sub, actions, cols, rows, onRowClick,
   const cellClass = (c, k) => [c.align === 'r' ? 'num-cell' : '', k === titleIdx ? 'td-title' : '', k < titleIdx ? 'td-lead' : '',
     k > titleIdx && !c.label ? 'td-act' : '', c.nowrap ? 'nw' : ''].filter(Boolean).join(' ');
 
+  const name = exportName || (typeof title === 'string' ? title : null);
+  const canExport = !noExport && name && rows.length > 0;
+  const [saving, setSaving] = useState(false);
+  const toExcel = async () => {
+    const use = cols.filter((c) => typeof c.label === 'string' && c.label && !c.noExport);
+    const columns = [...use.map((c) => c.label), ...exportCols.map((c) => c.label)];
+    const data = sorted.map((r) => [...use.map((c) => plain(c.exportValue ? c.exportValue(r) : r[c.key])), ...exportCols.map((c) => plain(c.value(r)))]);
+    setSaving(true);
+    try { await exportExcel(name, columns, data); } catch (e) { toast.error(e.message); } finally { setSaving(false); }
+  };
+
   return (
     <div className="tbl" style={flush ? { marginBottom: 0 } : undefined}>
-      {(title || actions) && (
+      {(title || actions || canExport) && (
         <div className="tbl-hd">
           <div><span className="tbl-ht">{title}</span>{sub && <span className="small muted" style={{ marginLeft: 8 }}>{sub}</span>}</div>
-          {actions && <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{actions}</div>}
+          {(actions || canExport) && <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{actions}
+            {canExport && <button className="btn btn-ghost btn-xs" onClick={toExcel} disabled={saving} title="Download this table as an Excel file"><Download />{saving ? 'Preparing…' : 'Excel'}</button>}</div>}
         </div>
       )}
       {rows.length === 0 ? <div className="tbl-empty">{empty}</div> : (

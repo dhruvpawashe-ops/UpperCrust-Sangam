@@ -116,7 +116,7 @@ export function LineChart({ labels, series, format = (v) => v, rightFormat }) {
         scales: {
           x: { border: { display: false }, grid: { display: false } },
           y: { border: { display: false }, grid: { color: 'rgba(30,70,110,.07)' }, ticks: { callback: (v) => format(v) } },
-          ...(two ? { y1: { position: 'right', border: { display: false }, grid: { display: false }, ticks: { callback: (v) => rightFormat(v) } } } : {}),
+          ...(two ? { y1: { position: 'right', beginAtZero: true, suggestedMin: 0, border: { display: false }, grid: { display: false }, ticks: { callback: (v) => rightFormat(v) } } } : {}),
         },
       }} />
   );

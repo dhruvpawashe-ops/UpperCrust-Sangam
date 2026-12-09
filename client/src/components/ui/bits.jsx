@@ -8,7 +8,7 @@ export const Tier = ({ t }) => (t ? <span className={`bdg ${TIER[t] || 'bdg-gray
 const STATUS = {
   open: 'bdg-amb', in_progress: 'bdg-gold', pending_client: 'bdg-gray', pending_amc: 'bdg-gray', resolved: 'bdg-grn', closed: 'bdg-grn',
   cancelled: 'bdg-gray', converted: 'bdg-grn', lost: 'bdg-red', expired: 'bdg-gray', dismissed: 'bdg-gray', done: 'bdg-grn', won: 'bdg-grn',
-  validated: 'bdg-gold', committed: 'bdg-grn', rejected: 'bdg-red', reverted: 'bdg-red', discarded: 'bdg-gray',
+  validated: 'bdg-gold', committed: 'bdg-grn', rejected: 'bdg-red', reverted: 'bdg-red', discarded: 'bdg-gray', checked: 'bdg-blue',
   pending: 'bdg-amb', verified: 'bdg-grn', flagged: 'bdg-red', live: 'bdg-grn', completed: 'bdg-gray',
 };
 export const Status = ({ s, text }) => <span className={`bdg ${STATUS[s] || 'bdg-gray'}`}>{text || label(s)}</span>;
