@@ -1,95 +1,100 @@
-// NJ data upload: one drop box for all three NJ reports — Investor List (the master client list), Business Insight
-// and the SIP transaction report. Each is checked before it is loaded, and the latest load of each can be undone.
-import { useRef, useState } from 'react';
-import { UploadCloud } from 'lucide-react';
+// NJ data upload: one tab per NJ report — Investor List (the master client list), SIP report and Business Insight —
+// each with its own drop box and history. A file dropped in the wrong tab is still read correctly and the page
+// switches to the right tab.
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import Spinner from '../components/ui/Spinner';
-import DataTable from '../components/ui/DataTable';
 import { ChartCard, LineChart, INK } from '../components/ui/Charts';
-import { Status } from '../components/ui/bits';
-import { Modal } from '../components/ui/Overlay';
+import { Notice } from '../components/ui/bits';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
-import { cr, fc, fdate, fdt, num } from '../lib/formatters';
+import { cr, fdate, fdt } from '../lib/formatters';
 import ReportPreview from '../components/imports/ReportPreview';
 import SipPreview from '../components/imports/SipPreview';
 import SipHistory from '../components/imports/SipHistory';
 import CrossCheck from '../components/imports/CrossCheck';
+import ClientReportTable from '../components/imports/ClientReportTable';
+import UploadBox from '../components/imports/UploadBox';
+import MonthStatus from '../components/imports/MonthStatus';
+import { kindOf, reportOf, REPORTS } from '../components/imports/reports';
+
+const when = (b) => b.committed_at || b.uploaded_at;
+const newest = (rows) => rows.map(when).filter(Boolean).sort().pop() || null;
 
 export default function Imports() {
   const nav = useNavigate();
   const { can } = useAuth();
-  const file = useRef(null);
+  const [sp, setSp] = useSearchParams();
+  const tab = REPORTS.some((r) => r.key === sp.get('tab')) ? sp.get('tab') : 'list';
+  const setTab = (k) => setSp({ tab: k });
   const [busy, setBusy] = useState(false);
   const [staged, setStaged] = useState(null);
-  const [revert, setRevert] = useState(null);
   const { data, reload } = useApi(() => api.get('/api/imports'), []);
   const sips = useApi(() => api.get('/api/sips/batches'), []);
   const reloadAll = () => { reload(); sips.reload(); };
   const manage = can('imports.manage');
+  const report = reportOf(tab);
+
   const upload = async (f) => {
-    if (!f) return;
     const fd = new FormData(); fd.append('file', f);
     setBusy(true);
-    try { setStaged(await api.post('/api/imports', fd)); reloadAll(); } catch (e) { toast.error(e.message); } finally { setBusy(false); if (file.current) file.current.value = ''; }
+    try {
+      const b = await api.post('/api/imports', fd);
+      const k = kindOf(b);
+      if (k !== tab) { toast(`That file is the ${reportOf(k).label} — moved it to its tab`, { icon: '↪' }); setTab(k); }
+      setStaged(b); reloadAll();
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
-  const doRevert = async () => {
-    try { await api.post(`/api/imports/${revert.id}/revert`); toast.success('Import undone — data is back to the previous report'); setRevert(null); reload(); } catch (e) { toast.error(e.message); }
-  };
-  const committed = (data || []).filter((b) => b.status === 'committed').sort((a, b) => a.as_on_date.localeCompare(b.as_on_date));
+  const done = () => { setStaged(null); reloadAll(); };
+
+  if (!data || !sips.data) return <AppShell title="NJ data upload"><Spinner /></AppShell>;
+  const sipRows = sips.data.map((b) => ({ ...b, kind: 'sip_report' }));
+  const lists = data.filter((b) => b.source === 'nj_investor_list');
+  const bis = data.filter((b) => b.source !== 'nj_investor_list');
+  const committed = data.filter((b) => b.status === 'committed').sort((a, b) => a.as_on_date.localeCompare(b.as_on_date));
   const latest = committed[committed.length - 1];
-  const pendingBatch = !staged && ((data || []).find((b) => b.status === 'validated')
-    || (sips.data || []).map((b) => ({ ...b, kind: 'sip_report', warnings: b.summary?.warnings })).find((b) => b.status === 'validated'));
-  const hasList = committed.some((b) => b.source === 'nj_investor_list');
+  const listCommitted = committed.filter((b) => b.source === 'nj_investor_list');
+  const last = {
+    list: newest(lists.filter((b) => b.status === 'committed')),
+    sip: newest(sipRows.filter((b) => b.status === 'committed')),
+    bi: newest(bis.filter((b) => ['committed', 'checked'].includes(b.status))),
+  };
+  const waiting = [...data, ...sipRows].filter((b) => b.status === 'validated');
+  const pending = !staged && waiting.find((b) => kindOf(b) === tab);
+  const elsewhere = waiting.find((b) => kindOf(b) !== tab);
+  const mine = staged && kindOf(staged) === tab ? staged : null;
 
   return (
-    <AppShell title="NJ data upload" subtitle="Investor List, SIP report or Business Insight — Sangam knows which one you dropped">
-      {manage && !staged && (
-        <div className="panel" style={{ textAlign: 'center', padding: 28, borderStyle: 'dashed', cursor: 'pointer' }} onClick={() => file.current?.click()}
-          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}>
-          <div className="empty-ico" style={{ margin: '0 auto' }}><UploadCloud /></div>
-          <div style={{ fontWeight: 600, marginTop: 4 }}>{busy ? 'Reading the report…' : 'Drop an NJ report here, or click to choose'}</div>
-          <div className="small muted">Each month: Investor List first, then the SIP report. Nothing changes until you check and press Commit.</div>
-          <input ref={file} type="file" accept=".xls,.xlsx" hidden onChange={(e) => upload(e.target.files[0])} />
-        </div>
-      )}
-      {hasList && <div className="notice">The Investor List is the master client report. A Business Insight upload is now a cross-check: Sangam compares it with the book and shows every difference, without changing anything.</div>}
-      {pendingBatch && manage && <div className="notice">A staged upload from {fdt(pendingBatch.uploaded_at)} is waiting. <span className="link" onClick={() => setStaged(pendingBatch)}>Review it</span></div>}
-      {staged && (staged.kind === 'sip_report'
-        ? <SipPreview batch={staged} onDone={() => { setStaged(null); reloadAll(); }} />
-        : staged.status === 'checked'
-          ? <CrossCheck batch={staged} onDone={() => { setStaged(null); reloadAll(); }} />
-          : <ReportPreview batch={staged} onDone={() => { setStaged(null); reloadAll(); }} />)}
-      {!data ? <Spinner /> : (<>
-        {committed.length > 1 && (
-          <ChartCard title="Firm book across uploads" height={200}>
-            <LineChart labels={committed.map((b) => fdate(b.as_on_date))} series={[{ label: 'AUM (₹ Cr)', data: committed.map((b) => cr(b.summary.totalAum)) }, { label: 'Live SIP (₹ L)', data: committed.map((b) => b.summary.liveSip / 1e5), color: INK }]}
+    <AppShell title="NJ data upload" subtitle="Each month: 1 Investor List → 2 SIP report → 3 Business Insight">
+      <MonthStatus last={last} value={tab} onPick={(k) => { setStaged(null); setTab(k); }} />
+      <Notice>{report.what}</Notice>
+      {tab === 'sip' && !last.list && <Notice tone="red">Upload the Investor List first — SIPs are matched to its clients.</Notice>}
+      {pending && manage && <div className="notice">A {report.label} uploaded {fdt(pending.uploaded_at)} is waiting for you to check it.
+        <span className="link" style={{ marginLeft: 8 }} onClick={() => setStaged(pending)}>Review it</span></div>}
+
+      {elsewhere && manage && <div className="notice">A {reportOf(kindOf(elsewhere)).label} uploaded {fdt(elsewhere.uploaded_at)} is also waiting.
+        <span className="link" style={{ marginLeft: 8 }} onClick={() => { setStaged(null); setTab(kindOf(elsewhere)); }}>Open its tab</span></div>}
+
+      {mine && (mine.kind === 'sip_report' ? <SipPreview batch={mine} onDone={done} />
+        : mine.status === 'checked' ? <CrossCheck batch={mine} onDone={done} /> : <ReportPreview batch={mine} onDone={done} />)}
+      {manage && !mine && <UploadBox report={report} busy={busy} onFile={upload} />}
+
+      {tab === 'list' && (<>
+        {listCommitted.length > 1 && (
+          <ChartCard title="Firm book, Investor List by Investor List" height={200}>
+            <LineChart labels={listCommitted.map((b) => fdate(b.as_on_date))}
+              series={[{ label: 'AUM (₹ Cr)', data: listCommitted.map((b) => cr(b.summary.totalAum)) }, { label: 'Live SIP (₹ L)', data: listCommitted.map((b) => b.summary.liveSip / 1e5), color: INK }]}
               format={(v) => `₹${Number(v).toFixed(0)} Cr`} rightFormat={(v) => `₹${Number(v).toFixed(0)} L`} />
-          </ChartCard>
-        )}
-        <DataTable title="Client reports" rows={data} empty="No reports uploaded yet."
-          cols={[
-            { key: 'as_on_date', label: 'Report date', render: (b) => <b>{fdate(b.as_on_date)}</b> },
-            { key: 'file_name', label: 'File', render: (b) => <span className="small">{b.source === 'nj_investor_list' ? 'Investor List' : b.status === 'checked' ? 'Business Insight · cross-check' : 'Business Insight'}<div className="muted">{b.file_name}</div></span> },
-            { key: 'status', label: 'Status', render: (b) => <Status s={b.status} /> },
-            { key: 'row_count', label: 'Investors', align: 'r', render: (b) => num(b.row_count) },
-            { key: 'aum', label: 'AUM', align: 'r', render: (b) => (b.status === 'checked' ? '—' : fc(b.summary?.totalAum)) },
-            { key: 'changes', label: 'Result', render: (b) => (b.status === 'checked' ? <span className="small link" onClick={() => setStaged(b)}>{num(b.summary?.rmDiff)} RM · {num(b.summary?.sipDiff)} SIP · {num(b.summary?.missing)} missing — view</span> : b.summary?.commit ? <span className="small">{num(b.summary.commit.created)} new · {num(b.summary.commit.updated)} updated · {num(b.summary.commit.events)} changes · {num(b.summary.commit.opportunities?.created)} actions</span> : '—') },
-            { key: 'uploaded_by', label: 'By', render: (b) => <span className="small">{b.committed_by || b.uploaded_by}<div className="muted">{fdt(b.committed_at || b.uploaded_at)}</div></span> },
-            { key: 'x', label: '', render: (b) => (manage && latest && b.id === latest.id ? <button className="btn btn-ghost btn-xs" onClick={() => setRevert(b)}>Undo</button> : null) },
-          ]} />
-        <SipHistory rows={sips.data || []} manage={manage} canRevert={can('users.manage')} onChange={reloadAll} />
-        {latest && <div className="small muted">Latest data: {fdate(latest.as_on_date)}. <span className="link" onClick={() => nav('/today')}>See what changed →</span></div>}
+          </ChartCard>)}
+        <ClientReportTable title="Investor List uploads" rows={lists} latestId={latest?.id} manage={manage} onOpen={setStaged} onChange={reloadAll} />
       </>)}
-      {revert && (
-        <Modal title={`Undo the ${fdate(revert.as_on_date)} import?`} onClose={() => setRevert(null)}
-          footer={<><button className="btn btn-ghost" onClick={() => setRevert(null)}>Keep it</button><button className="btn btn-red" onClick={doRevert}>Undo import</button></>}>
-          <p>Investor figures go back to the previous report. Actions this upload created that nobody has worked on are closed, and actions it auto-closed are reopened. Interactions, reviews and tickets are kept.</p>
-        </Modal>
-      )}
+      {tab === 'sip' && <SipHistory rows={sips.data} manage={manage} canRevert={can('users.manage')} onChange={reloadAll} />}
+      {tab === 'bi' && <ClientReportTable title="Business Insight uploads" rows={bis} latestId={latest?.id} manage={manage} onOpen={setStaged} onChange={reloadAll} />}
+
+      {latest && <div className="small muted">Client data as on {fdate(latest.as_on_date)}. <span className="link" onClick={() => nav('/today')}>See what changed →</span></div>}
     </AppShell>
   );
 }
