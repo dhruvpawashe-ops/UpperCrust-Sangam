@@ -1,4 +1,5 @@
 // Raise a ticket: to the operations team (auto-assigned) or straight to a named colleague.
+// prefill = { category: code, subject, description, amount, scheme, priority } lets other pages (e.g. a SIP bounce) start it.
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
@@ -7,14 +8,23 @@ import { roleName } from '../../lib/formatters';
 import { Modal } from '../ui/Overlay';
 import { Field, Seg, Select } from '../ui/bits';
 import InvestorPicker from './InvestorPicker';
+import PeoplePicker from './PeoplePicker';
 
-export default function TicketModal({ investor, onClose, onSaved }) {
+export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const { user, directory } = useAuth();
   const [to, setTo] = useState('ops');
   const [cats, setCats] = useState([]);
   const [inv, setInv] = useState(investor || null);
-  const [f, setF] = useState({ categoryId: '', assigneeId: '', priority: '', subject: '', description: '', amount: '', amc: '', folio: '', scheme: '' });
-  useEffect(() => { api.get('/api/tickets/categories').then(setCats); }, []);
+  const [f, setF] = useState({ categoryId: '', assigneeId: '', priority: prefill?.priority || '', subject: prefill?.subject || '',
+    description: prefill?.description || '', amount: prefill?.amount ?? '', amc: '', folio: '', scheme: prefill?.scheme || '' });
+  const [watchers, setWatchers] = useState([]);
+  useEffect(() => {
+    api.get('/api/tickets/categories').then((list) => {
+      setCats(list);
+      const pick = prefill?.category && list.find((c) => c.code === prefill.category);
+      if (pick) setF((x) => ({ ...x, categoryId: String(pick.id) }));
+    });
+  }, []);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const shown = cats.filter((c) => (to === 'ops' ? c.audience !== 'anyone' : c.audience === 'anyone'));
   const cat = cats.find((c) => String(c.id) === String(f.categoryId));
@@ -25,7 +35,7 @@ export default function TicketModal({ investor, onClose, onSaved }) {
     try {
       const t = await api.post('/api/tickets', {
         categoryId: Number(f.categoryId), priority: f.priority || undefined, subject: f.subject.trim(), description: f.description || undefined,
-        investorId: inv?.id, assigneeId: to === 'person' ? f.assigneeId : undefined,
+        investorId: inv?.id, assigneeId: to === 'person' ? f.assigneeId : undefined, watcherIds: watchers.length ? watchers : undefined,
         amount: f.amount ? Number(f.amount) : undefined, amc: f.amc || undefined, folio: f.folio || undefined, scheme: f.scheme || undefined,
       });
       toast.success(`${t.number} raised`); onSaved?.(t); onClose();
@@ -45,6 +55,9 @@ export default function TicketModal({ investor, onClose, onSaved }) {
       {cat?.checklist && <div className="notice">Needed: {cat.checklist}</div>}
       <Field label="Subject"><input type="text" value={f.subject} onChange={set('subject')} maxLength={200} placeholder="One line on what you need" /></Field>
       <Field label="Details"><textarea value={f.description} onChange={set('description')} /></Field>
+      <Field label="Keep others informed (optional)" hint="They get every update on this ticket">
+        <PeoplePicker people={people.filter((u) => u.id !== f.assigneeId)} value={watchers} onChange={setWatchers} />
+      </Field>
       <Field label="Client (optional)">{investor ? <b>{investor.name}</b> : <InvestorPicker value={inv} onChange={setInv} />}</Field>
       {to === 'ops' && (<>
         <div className="row2">
