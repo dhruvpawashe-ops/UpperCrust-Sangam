@@ -5,7 +5,7 @@ const OPP_TYPES = {
   NEED_GAP_LUMPSUM: 'Lumpsum need gap', NEED_GAP_SIP: 'SIP need gap', NO_SIP: 'No SIP running', SIP_TOPUP: 'SIP top-up due',
   ELSS_SEASON: 'Tax-saving (ELSS)', WIN_BACK: 'Win back dormant', REVIEW_DUE: 'Quarterly review due', LOW_XIRR: 'Low returns — review',
   EWA_ACTIVATION: 'Activate EWA', SIP_STOPPED: 'SIP stopped', SIP_REDUCED: 'SIP reduced', BIG_REDEMPTION: 'Large redemption',
-  WELCOME: 'Welcome new investor', MANUAL: 'Manual action',
+  WELCOME: 'Welcome new investor', MANUAL: 'Manual action', SIP_BOUNCE: 'SIP bounced',
 };
 export const oppType = (t) => OPP_TYPES[t] || (t?.startsWith('XSELL_') ? `Cross-sell · ${t.slice(6).replace(/_/g, ' ').toLowerCase()}` : t);
 

@@ -43,12 +43,29 @@ export const api = {
   del: (p) => request('DELETE', p),
 };
 
-// Authenticated file download (CSV exports).
+// Save a response as a file in the browser.
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const fileName = (res, fallback) => {
+  const m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '');
+  return m ? decodeURIComponent(m[1]) : fallback;
+};
+
+// Turn the rows of a table into an Excel file (the server builds it and records the export).
+export async function exportExcel(name, columns, rows) {
+  const res = await fetch('/api/exports', { method: 'POST', headers: { Authorization: `Bearer ${token.get()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, columns, rows }) });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Export failed'); }
+  saveBlob(await res.blob(), fileName(res, `${name}.xlsx`));
+}
+
+// Authenticated file download (CSV exports, attachments, server-built Excel).
 export async function download(path, q, filename) {
   const res = await fetch(path + qs(q), { headers: { Authorization: `Bearer ${token.get()}` } });
   if (!res.ok) throw new Error('Download failed');
-  const url = URL.createObjectURL(await res.blob());
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(await res.blob(), fileName(res, filename));
 }
