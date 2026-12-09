@@ -1,16 +1,12 @@
-Sangam UI update — what to do
+Sangam 18 — phase 1, 2 and 3 together (against repo _14)
 
-1. Copy everything in this folder (except this file) into the UpperCrust-Sangam repo root, overwriting when asked.
+1. Copy everything in this folder into the UpperCrust-Sangam repo root, overwriting when asked.
 
-2. DELETE these files from the repo (they are replaced):
-   client/tailwind.config.js
-   client/postcss.config.js
-   client/src/index.css
-   client/src/sangam.css
-   client/src/pages/Team.jsx
+2. DELETE these two files from the repo (no longer used):
+   client/src/pages/Performance.jsx
+   client/src/components/layout/Logo.jsx
 
-   git rm client/tailwind.config.js client/postcss.config.js client/src/index.css client/src/sangam.css client/src/pages/Team.jsx
+3. Commit and push. Railway rebuilds; migrations 008–011 run by themselves at start-up.
+   No new variables. Keep FIELD_ENCRYPTION_KEY unchanged.
 
-3. git add -A && git commit -m "Sangam: simpler navigation, Saarthi-style design, Sangam login" && git push
-
-Railway rebuilds automatically. Nothing to change in variables.
+4. After deploy, upload in this order: Investor List → SIP bounce report → Business Insight (cross-check).
