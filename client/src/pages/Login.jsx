@@ -4,12 +4,15 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Lock, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 
-// Two faint streams meeting — the confluence Sangam is named for.
+// Two streams — sky and marigold — draw themselves in and meet: the confluence Sangam is named for.
 function Rivers() {
   return (
     <svg className="lg-rivers" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path d="M-40 120 C 260 160, 420 300, 600 420 S 860 700, 900 860" />
-      <path d="M1240 90 C 980 160, 760 300, 600 420" />
+      <path className="r1" pathLength="1" d="M-40 140 C 240 170, 420 300, 600 430" />
+      <path className="r2" pathLength="1" d="M1240 110 C 980 170, 780 300, 600 430" />
+      <path className="r3" pathLength="1" d="M600 430 C 650 560, 760 700, 820 860" />
+      <circle className="meet" cx="600" cy="430" r="6" />
+      <circle className="ripple" cx="600" cy="430" r="6" />
     </svg>
   );
 }
@@ -37,6 +40,7 @@ export default function Login() {
 
   return (
     <div className="lg">
+      <div className="lg-blob b1" aria-hidden="true" /><div className="lg-blob b2" aria-hidden="true" />
       <Rivers />
       <div className="lg-card">
         <form className="lg-form" onSubmit={submit} noValidate>

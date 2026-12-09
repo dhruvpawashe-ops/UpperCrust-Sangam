@@ -12,8 +12,9 @@ import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { ago, cr, fc, label, num, pct, TIER_ORDER } from '../lib/formatters';
+import { TIERS } from '../lib/theme';
 
-const TIER_COLORS = ['#1c1810', '#b8912a', '#9e9480', '#c05a1a', '#d4ccc0'];
+const TIER_COLORS = TIER_ORDER.map((t) => TIERS[t]);
 const SEGMENTS = [['sip', 'SIP running'], ['no_sip', 'No SIP'], ['new', 'New this FY'], ['not_contacted_90', 'Not contacted 90d'], ['dormant', 'Zero balance']];
 
 const segValue = (k, b, ins) => {

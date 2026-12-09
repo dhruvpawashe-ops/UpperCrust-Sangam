@@ -66,7 +66,7 @@ export default function Leads() {
             <KPICard label="Won" value={num(by('won').length)} sub={fc(val('won'))} variant="grn" />
             <KPICard label="Win rate" value={`${by('won').length + by('lost').length ? Math.round((100 * by('won').length) / (by('won').length + by('lost').length)) : 0}%`} sub="of closed leads" />
           </div>
-          <ChartCard title="Pipeline value by stage" height={110}>
+          <ChartCard title="Pipeline value by stage" height={170}>
             <BarChart labels={LEAD_STAGES.map(([, t]) => t)} values={LEAD_STAGES.map(([s]) => val(s) / 1e5)} format={(v) => `₹${Number(v).toFixed(1)} L`}
               colors={LEAD_STAGES.map(([s]) => (s === 'won' ? GREEN : s === 'lost' ? RED : GOLD))} />
           </ChartCard>

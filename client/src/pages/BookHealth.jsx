@@ -8,6 +8,7 @@ import Spinner from '../components/ui/Spinner';
 import { ChartCard, BarChart, GOLD, GREEN, INK, PALETTE, RED } from '../components/ui/Charts';
 import { Notice, Tabs } from '../components/ui/bits';
 import { ScoreRing } from '../components/growth/HealthScore';
+import { C } from '../lib/theme';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
@@ -68,7 +69,7 @@ function Pms({ d }) {
     </div>
     <ChartCard title="PMS clients and prospects by RM" sub="Have PMS vs could be offered PMS" icon={Gem} height={Math.max(260, rows.length * 26)}>
       <BarChart horizontal stacked labels={rows.map((r) => r.name)} format={num}
-        datasets={[{ label: 'Have PMS', data: rows.map((r) => r.pms_clients), backgroundColor: GOLD }, { label: 'Prospects', data: rows.map((r) => r.pms_prospects), backgroundColor: '#d9c08a' }]} />
+        datasets={[{ label: 'Have PMS', data: rows.map((r) => r.pms_clients), backgroundColor: GOLD }, { label: 'Prospects', data: rows.map((r) => r.pms_prospects), backgroundColor: C.accentSoft }]} />
     </ChartCard>
     <DataTable title="PMS reach by RM" rows={rows} onRowClick={(r) => nav(`/growth?tab=lists&list=pms&userId=${r.id}`)}
       cols={[{ key: 'name', label: 'RM', render: (r) => <b>{r.name}</b> }, { key: 'pms_clients', label: 'PMS clients', align: 'r', sort: true },
@@ -134,7 +135,7 @@ function Scores({ d }) {
     </div>
     <Notice>Five parts, 20 points each: SIP reach, contact in 90 days, spread beyond the top 10 clients, clients in profit, and products beyond mutual funds.</Notice>
     <DataTable title="Book health by RM" rows={rows} onRowClick={(r) => nav(`/growth?userId=${r.id}`)}
-      cols={[{ key: 'score', label: 'Score', render: (r) => <ScoreRing score={r.health.score} size={44} /> },
+      cols={[{ key: 'score', label: '', render: (r) => <ScoreRing score={r.health.score} size={44} /> },
         { key: 'name', label: 'RM', render: (r) => <><b>{r.name}</b><div className="small muted">{r.health.clients} clients{r.health.small ? ' · small book' : ''}</div></> },
         ...parts.map(([k, l]) => ({ key: k, label: l, align: 'r', render: (r) => {
           const p = r.health.parts.find((x) => x.key === k);

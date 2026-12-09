@@ -4,7 +4,7 @@ import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import DataTable, { Pager } from '../components/ui/DataTable';
-import { ChartCard, BarChart, PALETTE } from '../components/ui/Charts';
+import { ChartCard, BarChart, FADED, PALETTE } from '../components/ui/Charts';
 import { Dot, Select, Tier } from '../components/ui/bits';
 import InvestorDrawer from '../components/domain/InvestorDrawer';
 import LogActivity from '../components/domain/LogActivity';
@@ -31,14 +31,14 @@ export default function Actions() {
       {!data ? <Spinner /> : (<>
         <div className="cards">
           <KPICard label="Open actions" value={num(data.total)} sub={fc(data.value)} variant="gold" onClick={() => set({ kind: undefined, overdue: undefined, untouched: undefined, priority: undefined, type: undefined })} active={!f.kind && !f.overdue && !f.untouched && !f.type && !f.priority} />
-          <KPICard label="Sales" value={num(sum(data, 'sales'))} sub="Need gaps, SIP, top-ups, ELSS" onClick={() => set({ kind: active('kind', 'sales') ? undefined : 'sales' })} active={active('kind', 'sales')} />
+          <KPICard label="Sales" value={num(sum(data, 'sales'))} sub="SIP, top-ups, ELSS, cross-sell" onClick={() => set({ kind: active('kind', 'sales') ? undefined : 'sales' })} active={active('kind', 'sales')} />
           <KPICard label="Alerts" value={num(sum(data, 'alert'))} sub="SIP stopped, redemptions" variant="red" onClick={() => set({ kind: active('kind', 'alert') ? undefined : 'alert' })} active={active('kind', 'alert')} />
           <KPICard label="Overdue" value={num(data.overdue)} sub="Past due date" variant="amb" onClick={() => set({ overdue: f.overdue ? undefined : 'true' })} active={!!f.overdue} />
           <KPICard label="Untouched" value={num(data.untouched)} sub="No one has called yet" onClick={() => set({ untouched: f.untouched ? undefined : 'true' })} active={!!f.untouched} />
         </div>
         <ChartCard title="Open actions by type — click a bar to filter, click again to clear" height={Math.max(160, data.byType.length * 26)}>
           <BarChart horizontal labels={data.byType.map((t) => oppType(t.type))} format={num}
-            datasets={[{ label: 'Actions', data: data.byType.map((t) => t.n), backgroundColor: data.byType.map((t, i) => (f.type && f.type !== t.type ? 'rgba(160,150,130,.3)' : PALETTE[i % PALETTE.length])) }]}
+            datasets={[{ label: 'Actions', data: data.byType.map((t) => t.n), backgroundColor: data.byType.map((t, i) => (f.type && f.type !== t.type ? FADED : PALETTE[i % PALETTE.length])) }]}
             onPick={(i) => set({ type: f.type === data.byType[i].type ? undefined : data.byType[i].type })} />
         </ChartCard>
         <div className="toolbar">

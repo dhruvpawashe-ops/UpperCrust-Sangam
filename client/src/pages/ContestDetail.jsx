@@ -13,6 +13,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { fc, fdate, num } from '../lib/formatters';
+import { C } from '../lib/theme';
 
 export default function ContestDetail() {
   const { id } = useParams();
@@ -43,7 +44,7 @@ export default function ContestDetail() {
       <div className="g21">
         <ChartCard title="Leaderboard · click a bar for details" height={Math.max(240, rows.length * 28)}>
           <BarChart horizontal labels={rows.map((r) => r.full_name)} values={rows.map((r) => (c.money ? (r.value ?? 0) / 1e5 : r.value ?? 0))} format={c.money ? (x) => `₹${Number(x).toFixed(2)} L` : num}
-            colors={rows.map((r) => (r.id === user.id ? '#1a6e3a' : GOLD))} onPick={(i) => setRm(rows[i])} />
+            colors={rows.map((r) => (r.id === user.id ? C.me : GOLD))} onPick={(i) => setRm(rows[i])} />
         </ChartCard>
         <DataTable rows={rows} rowClass={(r) => (r.id === user.id ? 'me' : '')} onRowClick={setRm}
           cols={[

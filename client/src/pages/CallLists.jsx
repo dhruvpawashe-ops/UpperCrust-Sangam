@@ -72,7 +72,7 @@ export default function CallLists() {
   return (
     <AppShell title="Call lists" subtitle="Ready-made lists from the latest NJ report"
       actions={isManager() && <Select value={f.userId || ''} onChange={(v) => set({ userId: v })} blank="Whole team" options={salesPeople.map((u) => [u.id, u.full_name])} style={{ width: 'auto' }} />}>
-      <div className="cards">
+      <div className="cards c3">
         {LIST_KEYS.map((k) => (
           <KPICard key={k} label={LISTS[k].label} value={counts.data ? num(counts.data[k].n) : '…'} sub={counts.data ? LISTS[k].sub(counts.data[k]) : ''}
             variant={LISTS[k].tone} active={f.list === k} onClick={() => set({ list: k })} />))}

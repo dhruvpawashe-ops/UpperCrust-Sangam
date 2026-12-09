@@ -49,7 +49,7 @@ export default function InvestorDetail() {
         <KPICard label="Live SIP" value={fc(i.live_sip)} sub={`Top-up ${fc(i.topup_sip)} · ELSS ${fc(i.elss_sip)}`} variant="grn" />
         <KPICard label="XIRR" value={pct(i.xirr, 1)} sub={`as of ${fdate(i.xirr_as_on)}`} variant={i.xirr !== null && i.xirr < 8 ? 'red' : ''} />
         <KPICard label="Invested" value={fc(i.net_investment)} sub={`Net sales FY ${fc(i.net_sales_fy)}`} />
-        <KPICard label="Unrealised gain" value={fc(i.mf_aum - i.total_investment)} sub={`on ${fc(i.total_investment)} invested · NJ goal gap ${fc(i.lumpsum_gap)}`} variant="amb" />
+        <KPICard label="Unrealised gain" value={fc(i.mf_aum - i.total_investment)} sub={`on ${fc(i.total_investment)} invested`} variant="amb" />
       </div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <Tier t={i.tier} />

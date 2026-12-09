@@ -6,7 +6,7 @@ import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import DataTable from '../components/ui/DataTable';
-import { ChartCard, BarChart, DonutChart, GREEN, MUTED } from '../components/ui/Charts';
+import { ChartCard, BarChart, DonutChart, GREEN, MUTED, FADED } from '../components/ui/Charts';
 import { Progress, Select, Status, Tabs, Tier } from '../components/ui/bits';
 import { Modal } from '../components/ui/Overlay';
 import { api } from '../lib/api';
@@ -69,7 +69,7 @@ export default function Reviews() {
           <div className="g21" style={{ marginBottom: 14 }}>
             <ChartCard title="Coverage by RM — click a bar to see that RM's clients" height={Math.max(220, rows.length * 28)}>
               <BarChart horizontal stacked labels={rows.map((r) => r.full_name)} format={num} onPick={(i) => set({ ownerId: f.ownerId === rows[i].id ? undefined : rows[i].id })}
-                datasets={[{ label: 'Met', data: rows.map((r) => r.met), backgroundColor: rows.map((r) => (f.ownerId && f.ownerId !== r.id ? 'rgba(26,110,58,.3)' : GREEN)) },
+                datasets={[{ label: 'Met', data: rows.map((r) => r.met), backgroundColor: rows.map((r) => (f.ownerId && f.ownerId !== r.id ? FADED : GREEN)) },
                   { label: 'Pending', data: rows.map((r) => r.clients - r.met), backgroundColor: MUTED }]} />
             </ChartCard>
             <div className="stack">

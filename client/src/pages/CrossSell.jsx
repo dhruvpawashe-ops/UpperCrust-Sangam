@@ -3,7 +3,7 @@ import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import DataTable, { Pager } from '../components/ui/DataTable';
-import { ChartCard, BarChart, GREEN, GOLD, MUTED } from '../components/ui/Charts';
+import { ChartCard, BarChart, GOLD, MUTED } from '../components/ui/Charts';
 import { Seg, Select, Tier } from '../components/ui/bits';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -12,6 +12,7 @@ import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { fc, fdate, num, pct } from '../lib/formatters';
+import { C } from '../lib/theme';
 
 export default function CrossSell() {
   const nav = useNavigate();
@@ -40,11 +41,11 @@ export default function CrossSell() {
         </div>
         {s.profiled === 0 && <div className="notice">No quarterly reviews yet, so product holdings are unknown. Each review asks Yes/No for every product and fills this page.</div>}
         <div className="g2" style={{ marginBottom: 14 }}>
-          <ChartCard title="Penetration — % of profiled clients holding · click a product" height={260}>
+          <ChartCard title="Penetration — % of profiled clients holding · click a product" height={Math.max(260, (s?.products?.length || 12) * 24)}>
             <BarChart horizontal labels={s.products.map((x) => x.name)} values={s.products.map((x) => x.penetration ?? 0)} format={(v) => `${v}%`}
-              colors={s.products.map((x) => (x.code === product ? GREEN : 'rgba(26,110,58,.45)'))} onPick={(i) => set({ product: s.products[i].code })} />
+              colors={s.products.map((x) => (x.code === product ? GOLD : C.primarySoft))} onPick={(i) => set({ product: s.products[i].code })} />
           </ChartCard>
-          <ChartCard title="Opportunity — clients without it (and interested) · click a product" height={260}>
+          <ChartCard title="Opportunity — clients without it (and interested) · click a product" height={Math.max(260, (s?.products?.length || 12) * 24)}>
             <BarChart horizontal stacked labels={s.products.map((x) => x.name)} format={num} onPick={(i) => set({ product: s.products[i].code })}
               datasets={[{ label: 'Interested', data: s.products.map((x) => x.interested), backgroundColor: GOLD }, { label: 'Not interested yet', data: s.products.map((x) => x.missing - x.interested), backgroundColor: MUTED }]} />
           </ChartCard>

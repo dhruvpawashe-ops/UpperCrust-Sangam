@@ -30,10 +30,10 @@ export default function Contests() {
             <div className="contest-bd">
               <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><Status s={c.status} text={c.phase} />{c.prize && <span className="tag want">{c.prize}</span>}<span className="small muted" style={{ marginLeft: 'auto' }}>{c.participants} RMs</span></div>
               <ol className="podium">{(c.top || []).map((r, i) => (
-                <li key={r.id}><span className={`rank r${i + 1}`}>{r.rank ?? '–'}</span><span style={{ flex: 1 }}>{r.full_name}</span><span className="num">{v(c, r.value)}</span></li>))}</ol>
+                <li key={r.id}><span className={`rank r${i + 1}`}>{r.rank ?? ''}</span><span style={{ flex: 1 }}>{r.full_name}</span><span className="num">{v(c, r.value)}</span></li>))}</ol>
               {c.me && (<div style={{ marginTop: 8, padding: 8, background: 'var(--glt)', borderRadius: 'var(--r)' }}>
-                <div className="small"><b>You:</b> #{c.me.rank ?? '—'} · {v(c, c.me.value)}{c.target_value ? ` of ${v(c, c.target_value)}` : ''}</div>
-                {c.target_value && <Progress value={c.me.pct} />}</div>)}
+                <div className="small"><b>You:</b> {c.me.rank ? `#${c.me.rank} · ${v(c, c.me.value)}${c.target_value ? ` of ${v(c, c.target_value)}` : ''}` : `not on the board yet${c.target_value ? ` · target ${v(c, c.target_value)}` : ''}`}</div>
+                {c.target_value && c.me.rank ? <Progress value={c.me.pct} /> : null}</div>)}
             </div>
           </div>))}</div>
       )}

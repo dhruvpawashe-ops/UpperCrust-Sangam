@@ -9,6 +9,7 @@ import { Empty } from '../components/ui/bits';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { label, num } from '../lib/formatters';
+import { C } from '../lib/theme';
 
 export default function Operations() {
   const nav = useNavigate();
@@ -32,7 +33,7 @@ export default function Operations() {
             datasets={[{ label: 'On time', data: data.load.map((l) => l.active - l.overdue), backgroundColor: GOLD }, { label: 'Overdue', data: data.load.map((l) => l.overdue), backgroundColor: RED }]} /> : <Empty>No operations users yet.</Empty>}
         </ChartCard>
         <ChartCard title="Open request age" height={240}>
-          <BarChart labels={AGE} values={aging} format={num} colors={['#3a6a5a', GOLD, '#c05a1a', RED]} />
+          <BarChart labels={AGE} values={aging} format={num} colors={[C.primarySoft, GOLD, C.accent, RED]} />
         </ChartCard>
         <ChartCard title="Status mix · click to filter" height={240}>
           {data.byStatus.length ? <DonutChart labels={data.byStatus.map((x) => label(x.status))} values={data.byStatus.map((x) => x.n)} format={num} onPick={(i) => nav(`/requests?view=all&status=${data.byStatus[i].status}`)} /> : <Empty>No requests yet.</Empty>}

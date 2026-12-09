@@ -13,7 +13,7 @@ import { fc, fdate, num, todayIST } from '../lib/formatters';
 
 const MONEY = ['net_sales', 'lumpsum', 'sip_gross', 'aum_growth'];
 
-function Cell({ row, m, month, can, onSaved }) {
+function Cell({ row, m, month, can, onSaved, label }) {
   const [v, setV] = useState(m.target ?? '');
   const save = async () => {
     if (String(v) === String(m.target ?? '')) return;
@@ -25,12 +25,12 @@ function Cell({ row, m, month, can, onSaved }) {
   };
   const fmt = (x) => (MONEY.includes(m.metric) ? fc(x) : num(x));
   return (
-    <td style={{ minWidth: 130 }}>
-      {can ? <input type="number" min="0" value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} placeholder="—" style={{ padding: '3px 6px', fontSize: 11 }} />
+    <td style={{ minWidth: 130 }} data-label={label}><div className="td-v">
+      {can ? <input type="number" min="0" value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} placeholder="Set target" className="tgt-inp" />
         : <span className="num">{m.target === null ? '—' : fmt(m.target)}</span>}
       <div className="small muted" style={{ margin: '2px 0' }}>{fmt(m.actual)}</div>
       {m.target !== null && <Progress value={m.pct} />}
-    </td>
+    </div></td>
   );
 }
 
@@ -55,9 +55,9 @@ export default function Targets() {
           </ChartCard>
         ) : <div className="notice">No {data.metrics[f.metric].toLowerCase()} targets set for this month{manage ? ' — set them in the table below.' : '.'}</div>}
         <div className="tbl"><div className="tbl-inner"><table>
-          <thead><tr><th>RM</th>{Object.values(data.metrics).map((l) => <th key={l}>{l}</th>)}</tr></thead>
+          <thead><tr><th className="tgt-name">RM</th>{Object.values(data.metrics).map((l) => <th key={l}>{l}</th>)}</tr></thead>
           <tbody>{data.rows.map((r) => (
-            <tr key={r.userId}><td><b>{r.name}</b></td>{r.metrics.map((m) => <Cell key={`${r.userId}${m.metric}${f.month}${m.target}`} row={r} m={m} month={f.month} can={manage} onSaved={reload} />)}</tr>))}</tbody>
+            <tr key={r.userId}><td className="td-title tgt-name"><div className="td-v"><b>{r.name}</b></div></td>{r.metrics.map((m) => <Cell key={`${r.userId}${m.metric}${f.month}${m.target}`} row={r} m={m} month={f.month} can={manage} onSaved={reload} label={data.metrics[m.metric]} />)}</tr>))}</tbody>
         </table></div></div>
       </>)}
     </AppShell>
