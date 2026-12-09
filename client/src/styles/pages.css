@@ -147,3 +147,71 @@
   .lg-rivers path { stroke-dashoffset: 0; } .lg-rivers .meet { opacity: 1; }
 }
 @media (max-width: 480px) { .lg { align-items: flex-start; padding: 28px 14px; } .lg-card { padding: 30px 20px 22px; border-radius: 18px; } .lg-logo { width: 160px; } .lg-blob { width: 340px; height: 340px; } }
+
+/* Admin cockpit — RM grid heatmap */
+.heat { font-size: var(--t-xs); }
+.heat th { cursor: pointer; white-space: normal; min-width: 92px; line-height: 1.25; vertical-align: bottom; }
+.heat th.on { color: var(--gold); }
+.heat td { white-space: nowrap; padding: 8px 10px; }
+.heat .heat-name { position: sticky; left: 0; z-index: 2; background: var(--sur); min-width: 200px; box-shadow: 1px 0 0 var(--bdr); }
+.heat th.heat-name { z-index: 3; background: var(--sur2); }
+.heat-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.heat-acts { display: flex; gap: 2px; }
+.heat-acts .btn { padding: 2px 6px; } .heat-acts svg { width: 14px; height: 14px; }
+.h-top { background: var(--grn2); color: var(--green); font-weight: 600; }
+.h-mid1 { background: #f3faf6; }
+.h-mid2 { background: #fdf8f1; }
+.h-low { background: var(--red2); color: var(--red); font-weight: 600; }
+.heat-legend { display: flex; flex-wrap: wrap; gap: 4px; }
+.heat-legend .hk { padding: 2px 8px; border-radius: 6px; }
+.neg { color: var(--red); }
+
+/* Review meeting */
+.rv-head { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
+.rv-head .who { flex: 1; min-width: 220px; }
+.rv-head .who h2 { font-size: 22px; margin: 0; }
+.rv-period { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rv-period input { width: 140px; }
+.rv-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.rv-kpi { background: var(--sur); border: 1px solid var(--bdr); border-radius: var(--r); padding: 12px 14px; }
+.rv-kpi .l { font-size: var(--t-xs); color: var(--ink3); }
+.rv-kpi .v { font-size: 19px; font-weight: 700; margin-top: 2px; }
+.rv-kpi .d { font-size: var(--t-xs); margin-top: 2px; color: var(--ink3); }
+.rv-kpi .d.up { color: var(--green); } .rv-kpi .d.down { color: var(--red); }
+.rv-list { list-style: none; margin: 0; padding: 0; }
+.rv-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
+.rv-list li:last-child { border-bottom: 0; }
+.rv-list .r { text-align: right; white-space: nowrap; }
+.rv-bar { height: 6px; border-radius: 3px; background: var(--sur3); position: relative; margin-top: 4px; }
+.rv-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--gold2); }
+.rv-bar b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink3); }
+.rv-talk li { align-items: flex-start; }
+.rv-talk input { margin-top: 3px; }
+.rv-act { display: grid; grid-template-columns: 1fr 140px 110px 32px; gap: 6px; margin-bottom: 6px; }
+.rv-hist { border-left: 3px solid var(--gbdr); padding: 4px 0 4px 12px; margin-bottom: 12px; }
+.rv-sec { scroll-margin-top: 80px; }
+.rv-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; }
+@media (max-width: 720px) {
+  .rv-act { grid-template-columns: 1fr 1fr; }
+  .rv-act > :first-child { grid-column: 1 / -1; }
+}
+@media print {
+  .sb, .mob-overlay, .pg-hdr-right, .mob-menu-btn, .pg-acts, .rv-jump, .no-print, .toaster, .tabs { display: none !important; }
+  .app, .main, .pg { display: block !important; margin: 0 !important; padding: 0 !important; }
+  .rv-sec, .panel, .cc { break-inside: avoid; box-shadow: none; }
+  body { background: #fff; }
+}
+@media (max-width: 720px) {
+  .heat .heat-name { min-width: 140px; }
+  .heat-acts { display: none; }
+  .heat-legend { margin-left: 0 !important; width: 100%; }
+  /* The grid stays a real table on phones (scroll sideways, names stay pinned) instead of turning into cards. */
+  .tbl.heat-wrap table { display: table; width: auto; }
+  .tbl.heat-wrap thead { display: table-header-group; }
+  .tbl.heat-wrap tbody { display: table-row-group; }
+  .tbl.heat-wrap tr { display: table-row; padding: 0; }
+  .tbl.heat-wrap td, .tbl.heat-wrap th { display: table-cell; padding: 8px 10px !important; border-bottom: 1px solid var(--line) !important; text-align: right !important; }
+  .tbl.heat-wrap .heat-name { text-align: left !important; }
+  .tbl.heat-wrap td::before { content: none; }
+  .rv-period input { flex: 1 1 40%; width: auto; min-width: 0; }
+}
