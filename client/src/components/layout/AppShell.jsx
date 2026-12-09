@@ -8,7 +8,7 @@ import Sidebar from './Sidebar';
 import Notifications from './Notifications';
 import CommandPalette from './CommandPalette';
 import QuickAdd from './QuickAdd';
-import Guide from './Guide';
+import Welcome from './Welcome';
 
 export const Embedded = createContext(false);
 const HOMES = ['/today', '/command', '/'];
@@ -31,7 +31,7 @@ function Frame({ title, subtitle, actions, children }) {
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [jump, setJump] = useState(false);
-  const [guide, setGuide] = useState(() => { try { return !localStorage.getItem(GUIDE_SEEN); } catch { return false; } });
+  const [welcome, setWelcome] = useState(() => { try { return !localStorage.getItem(GUIDE_SEEN); } catch { return false; } });
   const isHome = HOMES.includes(location.pathname);
 
   useEffect(() => { document.title = `${title || 'Sangam'} · Sangam`; }, [title]);
@@ -40,15 +40,15 @@ function Frame({ title, subtitle, actions, children }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
-  const closeGuide = () => { setGuide(false); try { localStorage.setItem(GUIDE_SEEN, '1'); } catch { /* private mode */ } };
+  const closeWelcome = () => { setWelcome(false); try { localStorage.setItem(GUIDE_SEEN, '1'); } catch { /* private mode */ } };
 
   return (
     <div className="app">
-      <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} onJump={() => setJump(true)} onHelp={() => setGuide(true)} />
+      <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} onJump={() => setJump(true)} onHelp={() => navigate('/help')} />
       <div className={`mob-overlay${mobileOpen ? ' show' : ''}`} onClick={() => setMobileOpen(false)} />
       <main className="main">
         <header className="pg-hdr">
-          <button className="hdr-btn sq mob-menu-btn" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button>
+          <button className="hdr-btn sq mob-menu-btn" data-tour="menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h1 className="pg-title">{title}</h1>
             {subtitle && <div className="pg-sub">{subtitle}</div>}
@@ -69,7 +69,7 @@ function Frame({ title, subtitle, actions, children }) {
         </div>
       </main>
       {jump && <CommandPalette onClose={() => setJump(false)} />}
-      {guide && user && <Guide onClose={closeGuide} />}
+      {welcome && user && <Welcome onClose={closeWelcome} />}
     </div>
   );
 }

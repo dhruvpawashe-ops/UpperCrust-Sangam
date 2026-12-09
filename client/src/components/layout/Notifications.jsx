@@ -27,7 +27,7 @@ export default function Notifications() {
 
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <button className="hdr-btn sq" onClick={() => { setOpen((o) => !o); if (!open) load(); }} aria-label="Alerts" title="Alerts">
+      <button className="hdr-btn sq" data-tour="alerts" onClick={() => { setOpen((o) => !o); if (!open) load(); }} aria-label="Alerts" title="Alerts">
         <Bell />{data.unread > 0 && <span className="hdr-dot">{data.unread > 99 ? '99+' : data.unread}</span>}
       </button>
       {open && (

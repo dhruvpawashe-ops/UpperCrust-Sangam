@@ -43,7 +43,7 @@ export default function QuickAdd() {
   const choose = (k) => { setOpen(false); setM({ k }); };
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <button className="btn btn-gold qa" onClick={() => setOpen((o) => !o)} aria-label="New"><Plus /><span className="lbl">New</span></button>
+      <button className="btn btn-gold qa" data-tour="new" onClick={() => setOpen((o) => !o)} aria-label="New"><Plus /><span className="lbl">New</span></button>
       {open && (
         <div className="notif" style={{ width: 280 }}>
           {items.map(([k, Icon, t]) => <div key={k} className="n" style={{ display: 'flex', gap: 10, alignItems: 'center' }} onClick={() => choose(k)}><Icon size={17} color="var(--gold)" />{t}</div>)}
