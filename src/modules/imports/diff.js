@@ -2,7 +2,9 @@
 // Derives business events by comparing an investor's previous state with the new report row.
 const { events: CFG } = require('../../config/business');
 
-function events(prev, next, investorId) {
+// opts.skipFlows: the previous figures came from a different NJ report whose net-investment figure is defined
+// differently (Business Insight goes negative, the Investor List stops at 0) — comparing them would invent flows.
+function events(prev, next, investorId, opts = {}) {
   const out = [];
   const push = (event_type, old_value, new_value, amount) =>
     out.push({ investor_id: investorId, event_type, old_value: old_value == null ? null : String(old_value),
@@ -18,7 +20,7 @@ function events(prev, next, investorId) {
   else if (ns - ps >= CFG.sipChangeMin) push('sip_increased', ps, ns, ns - ps);
   else if (ps - ns >= CFG.sipChangeMin) push('sip_reduced', ps, ns, ps - ns);
 
-  const dInv = (next.net_investment || 0) - (prev.net_investment || 0);
+  const dInv = opts.skipFlows ? 0 : (next.net_investment || 0) - (prev.net_investment || 0);
   if (-dInv >= CFG.redemptionAlertMin) push('redemption', prev.net_investment, next.net_investment, -dInv);
   else if (dInv >= CFG.redemptionAlertMin) push('fresh_investment', prev.net_investment, next.net_investment, dInv);
 
