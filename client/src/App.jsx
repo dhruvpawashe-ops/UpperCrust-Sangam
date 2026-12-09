@@ -7,7 +7,7 @@ import Login from './pages/Login';
 const PAGES = {
   Today: lazy(() => import('./pages/Today.jsx')), Command: lazy(() => import('./pages/Command.jsx')),
   Todo: lazy(() => import('./pages/hubs/Todo.jsx')), Requests: lazy(() => import('./pages/hubs/Requests.jsx')),
-  Growth: lazy(() => import('./pages/hubs/Growth.jsx')), Team: lazy(() => import('./pages/hubs/Team.jsx')),
+  Growth: lazy(() => import('./pages/hubs/Growth.jsx')), Sips: lazy(() => import('./pages/hubs/Sips.jsx')), Team: lazy(() => import('./pages/hubs/Team.jsx')),
   Reviews: lazy(() => import('./pages/Reviews.jsx')), ReviewNew: lazy(() => import('./pages/ReviewNew.jsx')),
   ReviewDetail: lazy(() => import('./pages/ReviewDetail.jsx')), Leads: lazy(() => import('./pages/Leads.jsx')),
   TicketDetail: lazy(() => import('./pages/TicketDetail.jsx')), Investors: lazy(() => import('./pages/Investors.jsx')),
@@ -15,7 +15,8 @@ const PAGES = {
   CrossSell: lazy(() => import('./pages/CrossSell.jsx')), Contests: lazy(() => import('./pages/Contests.jsx')),
   ContestDetail: lazy(() => import('./pages/ContestDetail.jsx')), Imports: lazy(() => import('./pages/Imports.jsx')),
   Settings: lazy(() => import('./pages/Settings.jsx')), Account: lazy(() => import('./pages/Account.jsx')),
-  NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
+  Cockpit: lazy(() => import('./pages/hubs/Cockpit.jsx')), ReviewMeeting: lazy(() => import('./pages/ReviewMeeting.jsx')),
+  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
 };
 
 // [path, page, permission]
@@ -24,7 +25,8 @@ const ROUTES = [
   ['/reviews', 'Reviews', 'sales.work'], ['/reviews/new/:investorId', 'ReviewNew', 'sales.work'], ['/reviews/:id', 'ReviewDetail', 'sales.work'],
   ['/requests', 'Requests'], ['/requests/:id', 'TicketDetail'], ['/leads', 'Leads', 'sales.work'],
   ['/clients', 'Investors', 'investors.read'], ['/clients/:id', 'InvestorDetail', 'investors.read'], ['/clients/:id/card', 'WealthCard', 'investors.read'], ['/households/:id/card', 'WealthCard', 'investors.read'], ['/households/:id', 'Household', 'investors.read'],
-  ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/team', 'Team', 'analytics.team'],
+  ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/sips', 'Sips', ['sales.work', 'analytics.team']], ['/team', 'Team', 'analytics.team'],
+  ['/cockpit', 'Cockpit', 'analytics.team'], ['/review/:rmId', 'ReviewMeeting', 'meetings.manage'], ['/meetings/:id', 'MeetingDetail'],
   ['/contests', 'Contests', ['sales.work', 'contests.manage']], ['/contests/:id', 'ContestDetail', ['sales.work', 'contests.manage']],
   ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'],
 ];
