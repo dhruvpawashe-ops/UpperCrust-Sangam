@@ -781,3 +781,32 @@ test('review meetings: pack, save with actions as tasks, RM sees own, others can
   await call('bmgr', 'DELETE', `/api/meetings/${m.id}`);
   assert.equal((await call('manoj', 'GET', '/api/meetings')).length, 0);
 });
+
+test('investor list: first list may share its date with the Business Insight report it replaces', { skip: skipReports }, async () => {
+  const lists = (await call('admin', 'GET', '/api/imports')).filter((b) => b.status === 'committed' && b.source === 'nj_investor_list');
+  for (const b of lists.sort((x, y) => y.as_on_date.localeCompare(x.as_on_date))) await call('admin', 'POST', `/api/imports/${b.id}/revert`);
+  const bi = (await call('admin', 'GET', '/api/imports')).find((b) => b.status === 'committed');
+  assert.equal(bi.source, 'nj_business_insight');
+  // Pretend NJ's Business Insight was downloaded the same day as the Investor List.
+  const up0 = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  const listDate = up0.body.as_on_date.slice(0, 10);
+  await call('admin', 'POST', `/api/imports/${up0.body.id}/discard`).catch(() => {});
+  await db.query('UPDATE sangam.import_batches SET as_on_date = $2 WHERE id = $1', [bi.id, listDate]);
+
+  const up = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  assert.equal(up.status, 201); assert.equal(up.body.status, 'validated', JSON.stringify(up.body.errors));
+  await call('admin', 'POST', `/api/imports/${up.body.id}/commit`);
+  const st = async (id) => (await db.query('SELECT status FROM sangam.import_batches WHERE id = $1', [id])).rows[0].status;
+  assert.equal(await st(bi.id), 'superseded');
+  assert.equal(await activeClients(users.manoj.id) > 0, true);
+
+  // Undo the list: the Business Insight report is current again.
+  await call('admin', 'POST', `/api/imports/${up.body.id}/revert`);
+  assert.equal(await st(bi.id), 'committed');
+  const { rows: [n] } = await db.query('SELECT count(*)::int AS n FROM sangam.investors WHERE in_latest_feed');
+  assert.equal(n.n, bi.row_count);
+  const again = await upload('admin', fs.readFileSync(LIST_FILE), plainName(LIST_FILE));
+  assert.equal(again.body.status, 'validated');
+  await call('admin', 'POST', `/api/imports/${again.body.id}/commit`);
+  assert.equal(await st(bi.id), 'superseded');
+});
