@@ -60,7 +60,7 @@ export default function Imports() {
   const last = {
     list: newest(lists.filter((b) => b.status === 'committed')),
     sip: newest(sipRows.filter((b) => b.status === 'committed')),
-    bi: newest(bis.filter((b) => ['committed', 'checked'].includes(b.status))),
+    bi: newest(bis.filter((b) => ['committed', 'checked', 'superseded'].includes(b.status))),
   };
   const waiting = [...data, ...sipRows].filter((b) => b.status === 'validated');
   const pending = !staged && waiting.find((b) => kindOf(b) === tab);
