@@ -14,6 +14,8 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/components.css';
 import './styles/pages.css';
+import './styles/login.css';
+import './styles/help.css';
 import './styles/mobile.css';
 import './styles/card.css';
 

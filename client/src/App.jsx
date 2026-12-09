@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-do
 import { useAuth } from './lib/auth';
 import Spinner from './components/ui/Spinner';
 import Login from './pages/Login';
+import TourProvider from './components/tour/TourProvider';
 
 const PAGES = {
   Today: lazy(() => import('./pages/Today.jsx')), Command: lazy(() => import('./pages/Command.jsx')),
@@ -16,7 +17,7 @@ const PAGES = {
   ContestDetail: lazy(() => import('./pages/ContestDetail.jsx')), Imports: lazy(() => import('./pages/Imports.jsx')),
   Settings: lazy(() => import('./pages/Settings.jsx')), Account: lazy(() => import('./pages/Account.jsx')),
   Cockpit: lazy(() => import('./pages/hubs/Cockpit.jsx')), ReviewMeeting: lazy(() => import('./pages/ReviewMeeting.jsx')),
-  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
+  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), Help: lazy(() => import('./pages/Help.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
 };
 
 // [path, page, permission]
@@ -28,7 +29,7 @@ const ROUTES = [
   ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/sips', 'Sips', ['sales.work', 'analytics.team']], ['/team', 'Team', 'analytics.team'],
   ['/cockpit', 'Cockpit', 'analytics.team'], ['/review/:rmId', 'ReviewMeeting', 'meetings.manage'], ['/meetings/:id', 'MeetingDetail'],
   ['/contests', 'Contests', ['sales.work', 'contests.manage']], ['/contests/:id', 'ContestDetail', ['sales.work', 'contests.manage']],
-  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'],
+  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'], ['/help', 'Help'],
 ];
 
 // Older addresses (and links inside earlier alerts) keep working.
@@ -56,7 +57,7 @@ function Home() {
 
 export default function App() {
   return (
-    <Suspense fallback={<Spinner fullPage />}>
+    <TourProvider><Suspense fallback={<Spinner fullPage />}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Home />} />
@@ -69,6 +70,6 @@ export default function App() {
         <Route path="/investors/:id" element={<MovedWithId to="/clients" />} />
         <Route path="*" element={<Guard><PAGES.NotFound /></Guard>} />
       </Routes>
-    </Suspense>
+    </Suspense></TourProvider>
   );
 }
