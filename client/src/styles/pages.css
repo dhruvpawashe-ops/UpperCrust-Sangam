@@ -215,3 +215,20 @@
   .tbl.heat-wrap td::before { content: none; }
   .rv-period input { flex: 1 1 40%; width: auto; min-width: 0; }
 }
+
+/* NJ data upload — one step per report */
+.upl-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.upl-step { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px 16px; background: var(--sur);
+  border: 1px solid var(--bdr); border-radius: var(--r2); cursor: pointer; font: inherit; color: var(--ink); position: relative; }
+.upl-step.on { border-color: var(--gold2); box-shadow: 0 0 0 3px var(--glt); }
+.upl-n { position: absolute; top: 12px; right: 14px; width: 22px; height: 22px; border-radius: 50%; background: var(--glt); color: var(--gold);
+  font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.upl-t { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--t-md); }
+.upl-t svg { width: 18px; height: 18px; color: var(--gold2); }
+.upl-s { display: flex; align-items: center; gap: 6px; font-size: var(--t-xs); }
+.upl-s svg { width: 14px; height: 14px; }
+.upl-box { text-align: center; padding: 28px; border-style: dashed; cursor: pointer; }
+@media (max-width: 720px) {
+  .upl-steps { grid-template-columns: 1fr; gap: 8px; }
+  .upl-step { padding: 12px 14px; }
+}
