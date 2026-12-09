@@ -15,11 +15,11 @@ export const fieldsFor = (code) => FIELDS[code] || INVEST;
 
 export const LABELS = {
   provider: ['Provider', 'Bank, insurer, AMC or PMS house'], plan: ['Plan / scheme', ''], reference: ['Policy / FD / folio no.', 'Stored encrypted'],
-  invested: ['Amount invested', '₹'], currentValue: ['Current value', '₹'], valueAsOf: ['Value as of', ''],
-  sumAssured: ['Cover (sum assured)', '₹'], premium: ['Premium', '₹'], premiumFreq: ['Paid', ''], rate: ['Interest / coupon', '% a year'],
+  invested: ['Amount invested (₹)', ''], currentValue: ['Current value (₹)', ''], valueAsOf: ['Value as of', ''],
+  sumAssured: ['Cover / sum assured (₹)', ''], premium: ['Premium (₹)', ''], premiumFreq: ['Paid', ''], rate: ['Interest / coupon (% a year)', ''],
   startDate: ['Start date', ''], maturityDate: ['Maturity / end date', ''], renewalDate: ['Next premium / renewal', ''],
 };
-export const loanLabel = { currentValue: ['Outstanding', '₹'] };
+export const loanLabel = { currentValue: ['Outstanding (₹)', ''] };
 
 export const FREQ = [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['half_yearly', 'Half-yearly'], ['yearly', 'Yearly'], ['single', 'Single premium']];
 export const PROVIDERS = {

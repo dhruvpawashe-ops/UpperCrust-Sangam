@@ -31,4 +31,4 @@ export const FEED_KINDS = { interaction: [MessageSquare, 'Interaction'], review:
 export const HORIZONS = [['this_month', 'This month'], ['last_month', 'Last month'], ['this_quarter', 'This quarter'], ['last_quarter', 'Last quarter'],
   ['fy_to_date', 'FY to date'], ['last_30', 'Last 30 days'], ['last_90', 'Last 90 days']];
 
-export const TIER_COLORS = { platinum: '#1e1a12', gold: '#b8912a', silver: '#9c8f72', bronze: '#c8611b', dormant: '#d9cdb3' };
+export { TIERS as TIER_COLORS } from './theme';
