@@ -19,6 +19,14 @@ async function ticketSla() {
       title: `SLA breached: ${t.number}`, body: t.subject });
     await toRoles(db, ['ops_manager'], { type: 'sla', link: `/requests/${t.id}`, dedupeKey: `sla1:${t.id}`,
       title: `SLA breached: ${t.number}`, body: t.subject });
+    // A ticket sent to a colleague also escalates to that colleague's manager.
+    const { rows: [m] } = await db.query(
+      `SELECT u.manager_id FROM users u WHERE u.id = $1 AND u.role NOT IN ('ops_manager', 'ops_executive') AND u.manager_id IS NOT NULL`, [t.assigned_to]);
+    if (m) {
+      await notify(db, { userId: m.manager_id, type: 'sla', link: `/requests/${t.id}`, dedupeKey: `slam:${t.id}`,
+        title: `Overdue ticket in your team: ${t.number}`, body: t.subject });
+      await db.query('UPDATE tickets SET manager_alerted_at = now() WHERE id = $1', [t.id]);
+    }
   }
   const { rows: lvl2 } = await db.query(
     `UPDATE tickets t SET escalation_level = 2, updated_at = now()
