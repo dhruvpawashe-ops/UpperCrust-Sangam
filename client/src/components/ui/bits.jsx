@@ -24,7 +24,7 @@ export function Progress({ value, tone }) {
 // tabs: [key, label, Icon?, count?]
 export function Tabs({ tabs, value, onChange, sub }) {
   return (
-    <div className={`tabs${sub ? ' sub' : ''}`} role="tablist">
+    <div className={`tabs${sub ? ' sub' : ''}`} role="tablist" data-tour={sub ? undefined : 'tabs'}>
       {tabs.map(([k, t, Icon, n]) => (
         <button key={k} role="tab" aria-selected={value === k} className={`tab${value === k ? ' active' : ''}`} onClick={() => onChange(k)}>
           {Icon && <Icon />}{t}{n ? <span className="cnt">{n}</span> : null}
