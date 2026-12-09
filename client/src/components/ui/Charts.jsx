@@ -7,7 +7,7 @@ import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import { C, FADED, PALETTE } from '../../lib/theme';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
-ChartJS.defaults.font.family = "'Jost', system-ui, sans-serif";
+ChartJS.defaults.font.family = "'Manrope', system-ui, sans-serif";
 ChartJS.defaults.font.size = 12;
 ChartJS.defaults.color = C.muted;
 
