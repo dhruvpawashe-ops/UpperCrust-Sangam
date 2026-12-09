@@ -30,6 +30,13 @@ async function latestCommitted(c = db) {
     `SELECT id, as_on_date, source FROM import_batches WHERE status = 'committed' ORDER BY as_on_date DESC, committed_at DESC LIMIT 1`);
   return rows[0] || null;
 }
+// Reports must move forward in time. One exception: the first Investor List may carry the same date as the
+// Business Insight report already loaded (both downloaded the same day) — it replaces it as the master.
+function tooOld(asOn, latest, isList) {
+  if (!latest || !asOn) return false;
+  if (asOn < latest.as_on_date) return true;
+  return asOn === latest.as_on_date && !(isList && latest.source !== SOURCE.investor_list);
+}
 async function hasInvestorList(c = db) {
   const { rows } = await c.query(`SELECT 1 FROM import_batches WHERE status = 'committed' AND source = $1 LIMIT 1`, [SOURCE.investor_list]);
   return rows.length > 0;
@@ -63,7 +70,7 @@ async function stage({ buffer, fileName }, ctx) {
     return { ...batch, summary, warnings: [], errors: [] };
   }
   const latest = await latestCommitted();
-  if (parsed.asOn && latest && parsed.asOn <= latest.as_on_date) {
+  if (tooOld(parsed.asOn, latest, type === 'investor_list')) {
     errors.push(`A report dated ${latest.as_on_date} is already loaded. Only newer reports can be imported `
       + '(revert the latest import first if it was wrong).');
   }
@@ -135,7 +142,7 @@ async function commit(batchId, ctx) {
     if (!batch) throw notFound('Import not found');
     if (batch.status !== 'validated') throw conflict(`Import is ${batch.status}; only validated imports can be committed`);
     const latest = await latestCommitted(c);
-    if (latest && batch.as_on_date <= latest.as_on_date) {
+    if (tooOld(batch.as_on_date, latest, batch.source === SOURCE.investor_list)) {
       throw conflict(`A report dated ${latest.as_on_date} is already loaded; this one is older or the same date`);
     }
     const rows = batch.staged_rows;
@@ -144,6 +151,10 @@ async function commit(batchId, ctx) {
     // First Investor List after Business Insight reports: the list is the new baseline. Clients that were only
     // missing from the FY-wise report are not "new", and flows are not compared across the two definitions.
     const switching = isList && latest && latest.source !== SOURCE.investor_list;
+    // Same-day Business Insight steps aside for the list (one committed report per date).
+    if (switching && latest.as_on_date === batch.as_on_date) {
+      await c.query(`UPDATE import_batches SET status = 'superseded', superseded_by = $2 WHERE id = $1`, [latest.id, batchId]);
+    }
     if (!isList && await hasInvestorList(c)) throw conflict('The Investor List is the main client report now; Business Insight uploads are not needed.');
 
     // 1. RM codes (new codes are registered unmapped) → owner + branch lookup
@@ -348,8 +359,14 @@ async function revert(batchId, ctx) {
     await c.query('SELECT pg_advisory_xact_lock($1)', [IMPORT_LOCK]);
     const latest = await latestCommitted(c);
     if (!latest || latest.id !== batchId) throw conflict('Only the most recent committed import can be reverted');
-    const { rows: [prev] } = await c.query(
-      `SELECT id FROM import_batches WHERE status = 'committed' AND id <> $1 ORDER BY as_on_date DESC LIMIT 1`, [batchId]);
+    const { rows: [prevOther] } = await c.query(
+      `SELECT id FROM import_batches WHERE status = 'committed' AND id <> $1 ORDER BY as_on_date DESC, committed_at DESC LIMIT 1`, [batchId]);
+
+    // A Business Insight batch this list set aside comes back as the current report.
+    await c.query(`UPDATE import_batches SET status = 'reverted', reverted_by = $2, reverted_at = now() WHERE id = $1`, [batchId, ctx.actorId]);
+    const { rows: [back] } = await c.query(
+      `UPDATE import_batches SET status = 'committed', superseded_by = NULL WHERE superseded_by = $1 AND status = 'superseded' RETURNING id`, [batchId]);
+    const prev = back || prevOther;
 
     const metricSet = [...METRICS, ...EXTRAS].map((f) => `${f} = s.${f}`).join(', ');
     if (prev) {
@@ -381,9 +398,6 @@ async function revert(batchId, ctx) {
 
     await c.query('DELETE FROM investor_events WHERE batch_id = $1', [batchId]);
     await c.query('DELETE FROM investor_snapshots WHERE batch_id = $1', [batchId]);
-    await c.query(
-      `UPDATE import_batches SET status = 'reverted', reverted_by = $2, reverted_at = now() WHERE id = $1`,
-      [batchId, ctx.actorId]);
     await audit(c, { ...ctx, action: 'import_reverted', entity: 'import_batch', entityId: batchId,
       after: { restoredTo: prev?.id || null } });
     return { reverted: batchId, restoredTo: prev?.id || null };
