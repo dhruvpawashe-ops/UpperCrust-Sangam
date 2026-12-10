@@ -25,7 +25,10 @@ function buildWhere(user, f, params) {
   if (f.segment === 'no_sip') w.push('i.mf_aum > 0 AND i.live_sip = 0');
   if (f.segment === 'sip') w.push('i.live_sip > 0');
   if (f.segment === 'new') { params.push(fyStart(todayIST())); w.push(`i.nj_start_date >= $${params.length}`); }
-  if (f.segment === 'dormant') w.push('i.mf_aum <= 0');
+  // "Clients" means money invested or a live SIP — the same count every other screen shows. Zero-balance accounts
+  // from the NJ list are kept and shown only when asked for (or found by search).
+  if (f.segment === 'dormant') w.push('NOT (i.total_aum > 0 OR i.live_sip > 0)');
+  else if (f.segment !== 'everyone' && !f.householdId && !f.q) w.push('(i.total_aum > 0 OR i.live_sip > 0)');
   if (f.segment === 'not_contacted_90') w.push(`(i.last_contacted_at IS NULL OR i.last_contacted_at < now() - interval '90 days') AND i.total_aum > 0`);
   return w.join(' AND ');
 }

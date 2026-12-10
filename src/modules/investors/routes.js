@@ -11,9 +11,9 @@ const filters = page.extend({
   q: z.string().trim().max(100).optional(),
   tier: z.enum(['platinum', 'gold', 'silver', 'bronze', 'dormant']).optional(),
   ownerId: uuid.optional(),
-  unassigned: z.coerce.boolean().optional(),
+  unassigned: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   householdId: uuid.optional(),
-  segment: z.enum(['no_sip', 'sip', 'new', 'dormant', 'not_contacted_90']).optional(),
+  segment: z.enum(['no_sip', 'sip', 'new', 'dormant', 'not_contacted_90', 'everyone']).optional(),
   sort: z.string().max(20).optional(),
   inFeed: z.enum(['latest', 'all']).default('latest'),
 });
