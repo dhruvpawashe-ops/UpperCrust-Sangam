@@ -1,7 +1,7 @@
 // What each person sees in the sidebar. Kept short on purpose: daily work first, admin last.
 // perm: checked with can(); hideFor: roles that should not see the item (e.g. "My growth" for people without a client book).
 import {
-  Gauge, LifeBuoy, Zap, Sun, Repeat, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
+  Gauge, LifeBuoy, MessagesSquare, UsersRound, Zap, Sun, Repeat, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
 } from 'lucide-react';
 
 const LEADERS = ['admin', 'head', 'management'];
@@ -10,6 +10,7 @@ export const FEATURED = [
   { label: 'Command centre', icon: Zap, href: '/command', perm: 'head.view', onlyFor: ['admin', 'head', 'management'], dot: true },
   { label: 'Today', icon: Sun, href: '/today', hideFor: LEADERS },
   { label: 'My growth', icon: TrendingUp, href: '/growth', perm: 'sales.work', hideFor: LEADERS, hint: 'Your book, sales, leaderboard, targets and contests' },
+  { label: 'Team feed', icon: MessagesSquare, href: '/feed', hint: 'News, wins, events and client meetings' },
 ];
 
 export const NAV = [
@@ -25,6 +26,7 @@ export const NAV = [
     { label: 'Cross-sell', icon: Layers, href: '/cross-sell', perm: 'sales.work', hint: 'Insurance, PMS, FD gaps' },
   ] },
   { group: 'Performance', items: [
+    { label: 'My team', icon: UsersRound, href: '/my-team', perm: 'team.juniors', onlyFor: ['senior_rm'], hint: 'How the RMs who report to you are doing' },
     { label: 'Cockpit', icon: Gauge, href: '/cockpit', perm: 'analytics.team', hint: 'RM grid, review meetings, move clients, bulk targets' },
     { label: 'Team', icon: BarChart3, href: '/team', perm: 'analytics.team', hint: 'Leaderboard, discipline, targets, activity' },
     { label: 'Contests', icon: Trophy, href: '/contests', perm: 'contests.manage', hint: 'Competitions among RMs' },
