@@ -56,7 +56,7 @@ async function get(viewer, { userId, horizon, from, to }) {
   });
 
   const { rows: trend } = await db.query(
-    `SELECT s.as_on_date, sum(s.total_aum) AS aum, sum(s.live_sip) AS sip, count(*)::int AS clients
+    `SELECT s.as_on_date, sum(s.total_aum) AS aum, sum(s.live_sip) AS sip, count(*) FILTER (WHERE s.total_aum > 0 OR s.live_sip > 0)::int AS clients
        FROM investor_snapshots s JOIN import_batches b ON b.id = s.batch_id AND b.status = 'committed'
       WHERE s.owner_user_id = $1 GROUP BY s.as_on_date ORDER BY s.as_on_date DESC LIMIT 26`, [who.id]);
   return { user: who, period: { ...cur, days: len }, previousPeriod: prev, basis: now.basis, metrics: rows, trend: trend.reverse() };
