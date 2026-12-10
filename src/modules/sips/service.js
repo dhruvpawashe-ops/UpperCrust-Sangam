@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // SIP intelligence: the SIP book from the Investor List, and every instalment (paid or bounced) from the monthly
 // SIP report. Everything is scoped like the rest of Sangam: an RM sees their own clients, leaders see their teams.
 const db = require('../../db/pool');
@@ -140,7 +141,7 @@ async function calendar(user, { userId, days = S.calendarDays }) {
 async function byRm(user, { month }) {
   const per = await period(month);
   const { rows } = await db.query(
-    `WITH r AS (SELECT u.id, u.full_name FROM users u WHERE u.is_active AND u.role IN ('rm', 'branch_manager')),
+    `WITH r AS (SELECT u.id, u.full_name FROM users u WHERE u.is_active AND u.role IN ${SALES_IN}),
      b AS (SELECT i.owner_user_id AS id, count(*) FILTER (WHERE i.live_sip > 0)::int AS sip_clients, sum(i.live_sip) AS live_sip,
                   sum(i.live_sip_count)::int AS sip_count, sum(i.sip_gross_fy) AS gross_fy, sum(i.sip_closed_fy) AS closed_fy,
                   sum(i.sip_change_2y) AS change_2y, sum(i.sip_aum) AS sip_aum, sum(i.mf_aum) AS mf_aum
