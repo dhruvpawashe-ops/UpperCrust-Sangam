@@ -2,14 +2,16 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { fromLocalInput } from '../../lib/formatters';
+import { fromLocalInput, toLocalInput } from '../../lib/formatters';
 import { Modal } from '../ui/Overlay';
 import { Field, Select } from '../ui/bits';
 
 export default function TaskModal({ investor, onClose, onSaved }) {
   const { user, directory, isManager } = useAuth();
   const people = isManager() ? directory : directory.filter((u) => u.id === user.id);
-  const [f, setF] = useState({ title: '', description: '', dueAt: '', priority: 'medium', assignedTo: user.id });
+  // Due tomorrow at 6 pm unless changed — one less field to fill.
+  const tomorrow = () => { const d = new Date(Date.now() + 86400e3); return `${toLocalInput(d).slice(0, 10)}T18:00`; };
+  const [f, setF] = useState({ title: '', description: '', dueAt: tomorrow(), priority: 'medium', assignedTo: user.id });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
   const save = async () => {
     if (!f.title.trim() || !f.dueAt) return toast.error('Add a title and a due date');
