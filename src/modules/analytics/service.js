@@ -28,7 +28,7 @@ async function overview(user) {
   const p2 = [];
   const { rows: tierRows } = await db.query(
     `SELECT tier, count(*)::int AS n, coalesce(sum(total_aum),0) AS aum, coalesce(sum(live_sip),0) AS sip
-       FROM investors i WHERE in_latest_feed AND ${invScope(user, p2)} GROUP BY tier`, p2);
+       FROM investors i WHERE in_latest_feed AND (total_aum > 0 OR live_sip > 0) AND ${invScope(user, p2)} GROUP BY tier`, p2);
   const tierOrder = tiers.map((t) => t.code);
   tierRows.sort((a, b) => tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier));
 
@@ -37,7 +37,7 @@ async function overview(user) {
   const snapScope = scopeFilter(user, p3, { ownerCol: 's.owner_user_id', branchCol: 'su.branch_id' });
   const { rows: trend } = await db.query(
     `SELECT s.as_on_date, coalesce(sum(s.total_aum),0) AS total_aum, coalesce(sum(s.live_sip),0) AS live_sip,
-            coalesce(sum(s.net_sales_fy),0) AS net_sales_fy, count(*)::int AS investors
+            coalesce(sum(s.net_sales_fy),0) AS net_sales_fy, count(*) FILTER (WHERE s.total_aum > 0 OR s.live_sip > 0)::int AS investors
        FROM investor_snapshots s JOIN import_batches b ON b.id = s.batch_id AND b.status = 'committed'
        LEFT JOIN users su ON su.id = s.owner_user_id
       WHERE ${snapScope} GROUP BY s.as_on_date ORDER BY s.as_on_date DESC LIMIT 52`, p3);
