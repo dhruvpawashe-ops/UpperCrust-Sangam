@@ -70,7 +70,7 @@ function SalesHome({ title }) {
         stopped > 0 && { icon: TrendingDown, tone: 'red', title: `${num(stopped)} SIPs stopped or reduced`, sub: 'Seen in the latest NJ report — call to win them back', onClick: () => nav('/todo?kind=alert') },
         overdueTasks > 0 && { icon: ListChecks, title: `${num(overdueTasks)} tasks overdue`, sub: 'Finish or reschedule them', onClick: () => nav('/todo?tab=tasks') },
         b.no_sip > 0 && { icon: Repeat, tone: 'river', title: `${num(b.no_sip)} invested clients with no SIP`, sub: 'Easy conversations for a new SIP', onClick: () => nav('/clients?segment=no_sip') },
-        b.dormant > 0 && { icon: UserX, title: `${num(b.dormant)} dormant clients`, sub: 'Win them back', onClick: () => nav('/clients?segment=dormant') },
+        b.zero_balance > 0 && { icon: UserX, title: `${num(b.zero_balance)} zero-balance accounts`, sub: 'Opened with NJ, nothing invested now — win them back', onClick: () => nav('/clients?segment=dormant') },
       ]} />
 
       <div className="g21">

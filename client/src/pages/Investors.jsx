@@ -21,7 +21,7 @@ const SEGMENTS = [['sip', 'SIP running'], ['no_sip', 'No SIP'], ['new', 'New thi
 
 const segValue = (k, b, ins) => {
   if (!b) return '…';
-  return { sip: num(b.sip_investors), no_sip: num(b.no_sip), new: ins ? num(ins.totals.new_clients_fy) : '…', not_contacted_90: num(b.not_contacted_90), dormant: num(b.dormant) }[k];
+  return { sip: num(b.sip_investors), no_sip: num(b.no_sip), new: ins ? num(ins.totals.new_clients_fy) : '…', not_contacted_90: num(b.not_contacted_90), dormant: num(b.zero_balance) }[k];
 };
 
 export default function Investors() {
@@ -41,7 +41,7 @@ export default function Investors() {
   const ownerName = salesPeople.find((u) => u.id === f.ownerId)?.full_name;
 
   return (
-    <AppShell title="Clients" subtitle={d ? `${num(d.total)} investors · ${fc(d.aum)} AUM · ${fc(d.sip)} SIP${ownerName ? ` · ${ownerName}` : ''}` : 'Your client book'}>
+    <AppShell title="Clients" subtitle={d ? `${num(d.total)} ${f.segment === 'dormant' ? 'zero-balance accounts' : 'clients'} · ${fc(d.aum)} AUM · ${fc(d.sip)} SIP${ownerName ? ` · ${ownerName}` : ''}` : 'Your client book'}>
       <div className="cards">
         {SEGMENTS.map(([k, l], i) => (
           <KPICard key={k} label={l} value={segValue(k, ov.data?.book, ins.data)} sub={f.segment === k ? `Showing ${num(d?.total)} · ${fc(d?.aum)}` : 'Click to filter'}
