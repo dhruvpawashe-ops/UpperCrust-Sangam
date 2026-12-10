@@ -46,6 +46,7 @@ function createApp(cfg) {
   api.use('/tasks', require('./modules/tasks/routes'));
   api.use('/leads', require('./modules/leads/routes'));
   api.use('/tickets', require('./modules/tickets/routes'));
+  api.use('/feed', require('./modules/feed/routes'));
   api.use('/targets', require('./modules/targets/routes'));
   api.use('/reviews', require('./modules/reviews/routes'));
   api.use('/crosssell', require('./modules/crosssell/routes'));
