@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../middleware/rbac');
 // Automation: the "auto mode". Each job is idempotent (safe to run twice) via dedupe keys.
 const db = require('../db/pool');
 const { notify, toRoles } = require('../modules/notifications/service');
@@ -105,7 +106,7 @@ async function dailyDigest() {
                AND o.priority = 1)::int AS hot,
             (SELECT count(*) FROM leads l WHERE l.owner_user_id = u.id AND l.stage NOT IN ('won','lost')
                AND l.next_followup_at < now() + interval '1 day')::int AS leads
-       FROM users u WHERE u.is_active AND u.role IN ('rm','branch_manager')`);
+       FROM users u WHERE u.is_active AND u.role IN ${SALES_IN}`);
   for (const r of rows) {
     if (!r.tasks && !r.hot && !r.leads) continue;
     await notify(db, { userId: r.id, type: 'digest', link: '/today', dedupeKey: `digest:${today}`,
