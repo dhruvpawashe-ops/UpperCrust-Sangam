@@ -20,6 +20,10 @@ async function authenticate(req, res, next) {
          FROM users WHERE id = $1`, [payload.sub]);
     const u = rows[0];
     if (!u || !u.is_active || u.token_version !== payload.tv) throw unauthorized('Session expired, please sign in again');
+    // A senior RM can also open the books of the RMs who report to them.
+    if (u.role === 'senior_rm') {
+      u.juniors = (await db.query('SELECT id FROM users WHERE manager_id = $1 AND is_active', [u.id])).rows.map((r) => r.id);
+    }
     req.user = u;
     next();
   } catch (e) { next(e); }

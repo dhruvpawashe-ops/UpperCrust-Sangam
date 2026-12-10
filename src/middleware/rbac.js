@@ -1,7 +1,10 @@
 'use strict';
 const { forbidden } = require('../lib/errors');
 
-const ROLES = ['admin', 'head', 'management', 'branch_manager', 'rm', 'ops_manager', 'ops_executive'];
+const ROLES = ['admin', 'head', 'management', 'branch_manager', 'senior_rm', 'rm', 'ops_manager', 'ops_executive'];
+// People who hold a client book: they appear on leaderboards, targets, SIP and growth views.
+const SALES_ROLES = ['rm', 'senior_rm', 'branch_manager'];
+const SALES_IN = `(${SALES_ROLES.map((r) => `'${r}'`).join(',')})`; // for SQL: role IN ${SALES_IN}
 
 const PERMISSIONS = {
   admin:          ['*'],
@@ -12,6 +15,7 @@ const PERMISSIONS = {
                    'sales.work', 'tickets.raise', 'tickets.view_all', 'imports.view', 'head.view', 'clients.reassign', 'meetings.manage'],
   branch_manager: ['investors.read', 'investors.edit', 'analytics.team', 'targets.manage',
                    'sales.work', 'tickets.raise', 'meetings.manage'],
+  senior_rm:      ['investors.read', 'investors.edit', 'sales.work', 'tickets.raise', 'team.juniors'],
   rm:             ['investors.read', 'investors.edit', 'sales.work', 'tickets.raise'],
   ops_manager:    ['investors.read', 'tickets.raise', 'tickets.work', 'tickets.assign', 'tickets.view_all',
                    'tickets.config', 'imports.manage', 'imports.view', 'analytics.ops'],
@@ -48,4 +52,7 @@ function scopeFilter(user, params, { ownerCol, branchCol }) {
   return `${ownerCol} = $${params.length}`;
 }
 
-module.exports = { ROLES, PERMISSIONS, can, requirePerm, scopeOf, scopeFilter };
+// Whose book the caller may open one RM at a time: their own, and for a senior RM the RMs who report to them.
+const canViewRm = (user, rmId) => rmId === user.id || (user.juniors || []).includes(rmId);
+
+module.exports = { ROLES, SALES_ROLES, SALES_IN, PERMISSIONS, can, requirePerm, scopeOf, scopeFilter, canViewRm };
