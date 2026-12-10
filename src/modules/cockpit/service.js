@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Admin cockpit: the whole team at a glance, how the book moved report by report, moving clients between RMs,
 // and setting one target for many RMs at once.
 const db = require('../../db/pool');
@@ -55,7 +56,7 @@ async function reassign(user, { investorIds: picked, matching, toUserId, reason 
   return db.tx(async (c) => {
     let to = null;
     if (toUserId) {
-      const { rows: [u] } = await c.query(`SELECT id, full_name, branch_id FROM users WHERE id = $1 AND is_active AND role IN ('rm','branch_manager')`, [toUserId]);
+      const { rows: [u] } = await c.query(`SELECT id, full_name, branch_id FROM users WHERE id = $1 AND is_active AND role IN ${SALES_IN}`, [toUserId]);
       if (!u) throw badRequest('Pick an active RM');
       to = u;
     }
