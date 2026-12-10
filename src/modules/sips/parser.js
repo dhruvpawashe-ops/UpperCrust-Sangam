@@ -19,11 +19,21 @@ const REASONS = [
   [/insufficient|balance/i, 'Low balance'],
   [/stp/i, 'STP source cancelled'],
   [/block|frozen|freeze|dormant|account closed/i, 'Account blocked / frozen'],
+  [/maximum investment|limit|aggregated|amount exceeds/i, 'Investment limit'],
   [/kyc|aadhar|aadhaar|mismatch|email\/mobile|pan\b/i, 'KYC / details'],
   [/customer request|cancel.*request|mandate.*(revoked|cancel)/i, 'Stopped by client'],
-  [/maximum investment|limit|aggregated/i, 'Investment limit'],
   [/temporary|not received|technical|timeout|refund/i, 'Payment glitch'],
 ];
+// Only a debit the report marks as processed or as failed counts. Anything else ("Pending", "Submitted",
+// "Under process" — usually in a report pulled mid-month) is not yet a bounce and is left out.
+const statusOf = (actual, trxn) => {
+  const t = `${actual ?? ''} ${trxn ?? ''}`;
+  if (/cancel|reject|fail|bounce|return/i.test(t)) return 'cancelled';
+  if (/^\s*processed\s*$/i.test(String(actual ?? '')) || /allot|success/i.test(t)) return 'processed';
+  return 'pending';
+};
+// Reason column: NJ calls it "Reason"; other layouts use "Remarks" or "Rejection reason".
+const REASON_HEADERS = ['Reason', 'Rejection Reason', 'Reject Reason', 'Failure Reason', 'Bounce Reason', 'Cancellation Reason', 'Status Remarks', 'Remarks', 'Remark'];
 const groupReason = (r) => (!r ? null : (REASONS.find(([re]) => re.test(r)) || [null, 'Other'])[1]);
 
 function parse(buffer) {
@@ -35,7 +45,14 @@ function parse(buffer) {
   grid[h].forEach((c, i) => { if (c !== null) col[key(c)] = i; });
   for (const k of REQUIRED) if (col[key(COLS[k])] === undefined) errors.push(`Missing column: "${COLS[k]}"`);
   if (errors.length) return { errors, warnings, rows: [] };
-  const get = (line, k) => (col[key(COLS[k])] === undefined ? null : line[col[key(COLS[k])]]);
+  const reasonCol = REASON_HEADERS.map((x) => col[key(x)]).find((i) => i !== undefined)
+    ?? Object.entries(col).find(([k]) => /reason|remark/.test(k))?.[1];
+  const trxnStatusCol = col[key('Trxn Status')];
+  const get = (line, k) => {
+    if (k === 'reason') return reasonCol === undefined ? null : line[reasonCol];
+    return col[key(COLS[k])] === undefined ? null : line[col[key(COLS[k])]];
+  };
+  let pending = 0;
 
   const rows = []; const seen = new Set();
   for (let r = h + 1; r < grid.length; r++) {
@@ -50,7 +67,8 @@ function parse(buffer) {
     if (!txnDate) { errors.push(`Row ${excelRow}: transaction date is not a date`); continue; }
     const amt = toNumber(get(line, 'amount'));
     if (!amt.ok) { errors.push(`Row ${excelRow}: amount is not a number`); continue; }
-    const status = /process/i.test(String(get(line, 'status'))) ? 'processed' : 'cancelled';
+    const status = statusOf(get(line, 'status'), trxnStatusCol === undefined ? null : line[trxnStatusCol]);
+    if (status === 'pending') { pending += 1; continue; }
     const type = clean(get(line, 'type'));
     const rawReason = clean(get(line, 'reason'));
     const reason = rawReason && rawReason !== '-' ? rawReason : null;
@@ -65,6 +83,7 @@ function parse(buffer) {
       reason: status === 'cancelled' ? reason : null, reason_group: status === 'cancelled' ? groupReason(reason) || 'Other' : null,
     });
   }
+  if (pending) warnings.push(`${pending} transaction${pending === 1 ? ' is' : 's are'} still pending in this report — not counted as bounced or processed.`);
   if (!rows.length) errors.push('No transactions found');
   const dates = rows.map((x) => x.txn_date).sort();
   return { rows, errors: errors.slice(0, 200), warnings, from: dates[0] || null, to: dates.at(-1) || null };
