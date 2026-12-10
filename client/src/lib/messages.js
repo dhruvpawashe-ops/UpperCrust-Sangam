@@ -6,6 +6,18 @@ const yrs = (d) => Math.max(1, Math.floor((Date.now() - new Date(d)) / 3.156e10)
 // What a monthly SIP grows to, at a steady yearly return.
 const fv = (monthly, years, rate = 12) => { const r = rate / 1200; const n = years * 12; return monthly * ((1 + r) ** n - 1) / r * (1 + r); };
 
+// Fund names as a client would say them: "DSP Large & Mid Cap Fund - Gr" → "DSP Large & Mid Cap".
+export const shortFund = (n) => String(n || '').replace(/\s*[-–]\s*(Reg(ular)?|Dir(ect)?)?\s*(Plan)?\s*[-–]?\s*(Gr(owth)?|IDCW.*|Div.*)\s*$/i, '')
+  .replace(/\s+(Fund|Scheme)\s*$/i, '').replace(/\s+Fund\s*-?\s*$/i, '').trim();
+const many = (c) => (c.funds?.length || 0) > 1;
+// One fund: "your SIP of ₹2,000 in X". Several: "your 5 SIPs (₹8,000 in all)", then each fund with its amount on its own line.
+function bouncedFunds(c) {
+  const funds = c.funds?.length ? c.funds : [{ scheme: c.scheme || (c.schemes || '').split(', ')[0], amount: c.amount }];
+  if (funds.length === 1) return { lead: `your SIP of ${fc(funds[0].amount)}${funds[0].scheme ? ` in ${shortFund(funds[0].scheme)}` : ''}`, list: ' ' };
+  return { lead: `your ${funds.length} SIPs (${fc(c.amount)} in all)`,
+    list: `\n\n${funds.map((f) => `• ${shortFund(f.scheme)} – ${fc(f.amount)}`).join('\n')}\n\n` };
+}
+
 export const DRAFTS = {
   stepup: (c, s) => {
     const add = Math.round((c.live_sip * (s?.stepUpPct || 10)) / 100 / 100) * 100;
@@ -28,11 +40,12 @@ export const DRAFTS = {
   minor: (c) => `Hi, ${first(c.name)} turns 18 on ${new Date(c.adult_on).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}. `
     + 'Their investments will need to move from minor to adult status: fresh KYC, their own bank account and new SIP mandates. Shall we plan this together so nothing stops?',
   sipBounce: (c) => {
-    const amt = fc(c.amount);
-    if (c.reason_group === 'Low balance') return `Hi ${first(c.name)}, your SIP of ${amt} in ${c.scheme || 'your fund'} could not go through this month as the bank balance was low. Please keep the amount ready before the next date so your investing stays on track. Want me to help?`;
-    if (c.reason_group === 'Stopped by client') return `Hi ${first(c.name)}, we noticed your SIP of ${amt} was stopped from the bank. Is everything okay? If you need to pause, we can do it properly so your plan is not disturbed. Can we talk for 5 minutes?`;
-    if (c.reason_group === 'Account blocked / frozen' || c.reason_group === 'KYC / details') return `Hi ${first(c.name)}, your SIP of ${amt} could not go through because the bank flagged an account issue. Could you check with your bank, or share your updated bank details so we can fix the mandate?`;
-    return `Hi ${first(c.name)}, your SIP of ${amt} in ${c.scheme || 'your fund'} did not go through this month. I'm checking it with the fund house — I'll update you shortly.`;
+    const { lead, list } = bouncedFunds(c);
+    const hi = `Hi ${first(c.name)}, ${lead}`;
+    if (c.reason_group === 'Low balance') return `${hi} could not go through this month as the bank balance was low.${list}Please keep the amount ready before the next date so your investing stays on track. Want me to help?`;
+    if (c.reason_group === 'Stopped by client') return `${hi} ${many(c) ? 'were' : 'was'} stopped from the bank.${list}Is everything okay? If you need to pause, we can do it properly so your plan is not disturbed. Can we talk for 5 minutes?`;
+    if (c.reason_group === 'Account blocked / frozen' || c.reason_group === 'KYC / details') return `${hi} could not go through because the bank flagged an account issue.${list}Could you check with your bank, or share your updated bank details so we can fix the mandate?`;
+    return `${hi} did not go through this month.${list}I'm checking it with the fund house — I'll update you shortly.`;
   },
   general: (c) => `Hi ${first(c.name)}, hope you're doing well. Your portfolio with us is ${fc(c.total_aum)}. I'd love to catch up on your plans — when is a good time to talk?`,
 };
