@@ -32,7 +32,7 @@ export default function Sidebar({ mobileOpen, onCloseMobile, onJump, onHelp }) {
 
   return (
     <aside className={`sb${mobileOpen ? ' open' : ''}`}>
-      <div className="sb-brand"><img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" className="sb-logo" /><span className="sb-app">Sangam</span></div>
+      <div className="sb-brand"><img src="/uppercrust.svg" alt="UpperCrust — The Wealth Company" className="sb-logo" /></div>
       <div className="sb-jump" data-tour="jump" onClick={onJump} role="button" tabIndex={0}><Search size={17} />Jump to…<kbd>Ctrl+K</kbd></div>
       <nav className="sb-nav">
         {FEATURED.filter((i) => visible(i, auth)).map((i) => <Item key={i.href} i={i} />)}
