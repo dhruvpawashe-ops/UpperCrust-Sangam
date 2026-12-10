@@ -36,7 +36,7 @@ async function overview(user, { userId, month }) {
               coalesce(sum(i.sip_gross_fy), 0) AS gross_fy, coalesce(sum(i.sip_closed_fy), 0) AS closed_fy,
               coalesce(sum(i.sip_gross_cy), 0) AS gross_cy, coalesce(sum(i.sip_closed_cy), 0) AS closed_cy,
               count(*) FILTER (WHERE i.sip_closed_fy > 0)::int AS closed_clients_fy,
-              count(*) FILTER (WHERE i.mf_aum >= 100000 AND i.live_sip <= 0)::int AS no_sip_clients,
+              count(*) FILTER (WHERE i.mf_aum > 0 AND i.live_sip <= 0)::int AS no_sip_clients,
               coalesce(sum(i.swp_amount), 0) AS swp_amount, count(*) FILTER (WHERE i.swp_count > 0)::int AS swp_clients,
               bool_or(i.live_sip_count IS NOT NULL) AS has_list
          FROM investors i WHERE i.in_latest_feed AND ${scope}`, params),
@@ -78,6 +78,10 @@ async function bounces(user, { userId, month }) {
     `SELECT i.id, i.name, i.tier, i.mobile_enc, u.full_name AS rm_name, i.live_sip,
             sum(t.amount) AS amount, count(*)::int AS instalments, string_agg(DISTINCT t.scheme, ', ') AS schemes,
             mode() WITHIN GROUP (ORDER BY t.reason_group) AS reason_group, max(t.reason) AS reason,
+            (SELECT json_agg(json_build_object('scheme', f.scheme, 'amount', f.amount) ORDER BY f.amount DESC)
+               FROM (SELECT x.scheme, sum(x.amount) AS amount FROM sip_txns x
+                      WHERE x.investor_id = i.id AND x.is_sip AND x.status = 'cancelled'
+                        AND x.txn_date BETWEEN $${params.length - 1} AND $${params.length} GROUP BY x.scheme) f) AS funds,
             max(t.bank) AS bank, max(t.txn_date) AS last_date, max(t.payment_mode) AS mode,
             (SELECT count(DISTINCT date_trunc('month', x.txn_date))::int FROM sip_txns x
               WHERE x.investor_id = i.id AND x.is_sip AND x.status = 'cancelled') AS months,
