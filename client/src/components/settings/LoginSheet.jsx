@@ -41,14 +41,18 @@ export default function LoginSheet({ people, onClose, onDone }) {
   const { user: me } = useAuth();
   // Never your own login: resetting it would sign you out halfway through.
   const active = people.filter((u) => u.is_active && u.id !== me.id);
-  const notYet = active.filter((u) => u.must_change_password || u.auto_created || !u.last_login_at);
-  const [who, setWho] = useState(notYet.length ? 'new' : 'all');
+  const TEAMS = { all: ['All teams', () => true], rm: ['RMs', (u) => ['rm', 'senior_rm'].includes(u.role)],
+    ops: ['Operations', (u) => u.role.startsWith('ops_')], lead: ['Leaders', (u) => ['admin', 'head', 'management', 'branch_manager'].includes(u.role)] };
+  const [team, setTeam] = useState('all');
+  const inTeam = active.filter(TEAMS[team][1]);
+  const notYet = inTeam.filter((u) => u.must_change_password || u.auto_created || !u.last_login_at);
+  const [who, setWho] = useState('new');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
-  const list = who === 'new' ? notYet : active;
+  const list = who === 'new' ? notYet : inTeam;
 
   const issue = async () => {
-    if (who === 'all' && !window.confirm(`Reset passwords for all ${list.length} people? Anyone signed in will be signed out and must use the new temporary password.`)) return;
+    if (who === 'all' && !window.confirm(`Reset passwords for ${list.length} people? Anyone signed in will be signed out and must use the new temporary password.`)) return;
     setBusy(true);
     const out = []; let failed = 0;
     for (const u of list) {
@@ -70,10 +74,13 @@ export default function LoginSheet({ people, onClose, onDone }) {
           The passwords are not stored anywhere, so download it before closing this window.</p>
       ) : (<>
         <p className="small muted" style={{ marginTop: 0 }}>Sangam keeps passwords scrambled, so it can’t show the ones people use today. This issues new temporary passwords and prints them on one sheet; each person sets their own at first sign-in.</p>
+        <div className="tabs sub" style={{ margin: '12px 0 4px' }}>
+          {Object.entries(TEAMS).map(([k, [l, f]]) => <button key={k} type="button" className={`tab${team === k ? ' active' : ''}`} onClick={() => setTeam(k)}>{l} ({active.filter(f).length})</button>)}
+        </div>
         <label className="chk" style={{ display: 'flex', margin: '10px 0' }}><input type="radio" checked={who === 'new'} onChange={() => setWho('new')} />
           &nbsp;Only people who haven’t signed in yet ({notYet.length})</label>
         <label className="chk" style={{ display: 'flex' }}><input type="radio" checked={who === 'all'} onChange={() => setWho('all')} />
-          &nbsp;Everyone active ({active.length}) — signs them all out</label>
+          &nbsp;Everyone in this team ({inTeam.length}) — signs them out and resets their passwords</label>
       </>)}
     </Modal>
   );

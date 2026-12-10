@@ -63,7 +63,7 @@ export default function People({ branches }) {
   const [modal, setModal] = useState(null);
   const { data, reload } = useApi(() => api.get('/api/org/users', { all: all ? '1' : undefined }), [all]);
   if (!data) return <Spinner />;
-  const managers = data.filter((u) => ['admin', 'head', 'management', 'branch_manager', 'ops_manager'].includes(u.role));
+  const managers = data.filter((u) => ['admin', 'head', 'management', 'branch_manager', 'senior_rm', 'ops_manager'].includes(u.role));
   const pending = data.filter((u) => u.auto_created && u.is_active);
   const toggle = async (u) => { try { await api.patch(`/api/org/users/${u.id}`, { isActive: !u.is_active }); toast.success(u.is_active ? 'Deactivated' : 'Reactivated'); reload(); } catch (e) { toast.error(e.message); } };
   return (<>
