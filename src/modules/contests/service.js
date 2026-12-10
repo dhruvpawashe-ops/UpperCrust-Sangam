@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Sales competitions among RMs. Progress is always computed from data (NJ reports + CRM),
 // never typed in, and frozen into `results` when the contest ends.
 const db = require('../../db/pool');
@@ -29,9 +30,9 @@ async function create(user, d, ctx) {
   return db.tx(async (c) => {
     let ids = d.participantIds;
     if (!ids?.length) {
-      ids = (await c.query(`SELECT id FROM users WHERE is_active AND role IN ('rm','branch_manager')`)).rows.map((r) => r.id);
+      ids = (await c.query(`SELECT id FROM users WHERE is_active AND role IN ${SALES_IN}`)).rows.map((r) => r.id);
     } else {
-      const ok = await c.query(`SELECT id FROM users WHERE is_active AND role IN ('rm','branch_manager') AND id = ANY($1)`, [ids]);
+      const ok = await c.query(`SELECT id FROM users WHERE is_active AND role IN ${SALES_IN} AND id = ANY($1)`, [ids]);
       if (ok.rowCount !== new Set(ids).size) throw badRequest('Participants must be active RMs or branch managers');
     }
     if (!ids.length) throw badRequest('There are no RMs to compete');
