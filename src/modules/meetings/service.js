@@ -74,7 +74,7 @@ async function remove(user, id, ctx) {
 async function list(user, rmId) {
   const params = [];
   let where = 'm.deleted_at IS NULL';
-  if (user.role === 'rm') { params.push(user.id); where += ` AND m.rm_id = $${params.length}`; }
+  if (['rm', 'senior_rm'].includes(user.role)) { params.push(user.id); where += ` AND m.rm_id = $${params.length}`; }
   else if (user.role === 'branch_manager') { params.push(user.branch_id); where += ` AND r.branch_id = $${params.length}`; }
   if (rmId) { params.push(rmId); where += ` AND m.rm_id = $${params.length}`; }
   const { rows } = await db.query(
