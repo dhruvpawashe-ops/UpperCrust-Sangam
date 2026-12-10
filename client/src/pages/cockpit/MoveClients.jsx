@@ -23,7 +23,7 @@ export default function MoveClients() {
   const [busy, setBusy] = useState(false);
   const unassigned = from === 'none';
   const { data, reload } = useApi(() => (from ? api.get('/api/investors', {
-    ownerId: unassigned ? undefined : from, unassigned: unassigned ? 'true' : undefined, tier, q: q || undefined, page, pageSize: 50, sort: 'aum',
+    ownerId: unassigned ? undefined : from, unassigned: unassigned ? 'true' : undefined, tier, q: q || undefined, segment: 'everyone', page, pageSize: 50, sort: 'aum',
   }) : Promise.resolve(null)), [from, tier, q, page]);
 
   const rms = (people?.rows || []).map((r) => [r.id, r.full_name]);
