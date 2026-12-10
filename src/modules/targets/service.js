@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Monthly targets vs actuals. Data-driven metrics compare the month's baseline NJ report
 // with its latest report, so "actuals" can never be typed in by hand.
 const db = require('../../db/pool');
@@ -11,10 +12,10 @@ const { monthEnd } = require('../../lib/dates');
 
 async function teamUserIds(user) {
   if (['admin', 'head', 'management'].includes(user.role)) {
-    return (await db.query(`SELECT id FROM users WHERE is_active AND role IN ('rm','branch_manager')`)).rows.map((r) => r.id);
+    return (await db.query(`SELECT id FROM users WHERE is_active AND role IN ${SALES_IN}`)).rows.map((r) => r.id);
   }
   if (user.role === 'branch_manager') {
-    return (await db.query(`SELECT id FROM users WHERE is_active AND branch_id = $1 AND role IN ('rm','branch_manager')`,
+    return (await db.query(`SELECT id FROM users WHERE is_active AND branch_id = $1 AND role IN ${SALES_IN}`,
       [user.branch_id])).rows.map((r) => r.id);
   }
   return [user.id];
