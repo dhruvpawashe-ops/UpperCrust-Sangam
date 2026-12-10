@@ -48,13 +48,13 @@ async function book(user, userId) {
               count(*) FILTER (WHERE s.net_sales_fy > 0)::int AS fy_buyers, count(*) FILTER (WHERE s.net_sales_fy < 0)::int AS fy_sellers,
               sum(s.xirr * s.mf_aum) FILTER (WHERE s.xirr IS NOT NULL AND s.mf_aum > 0) / NULLIF(sum(s.mf_aum) FILTER (WHERE s.xirr IS NOT NULL AND s.mf_aum > 0), 0) AS xirr,
               count(*) FILTER (WHERE s.latest_sip_date >= $${all.length + 1})::int AS sips_started_fy,
-              count(*) FILTER (WHERE i.nj_start_date >= $${all.length + 1})::int AS new_clients_fy,
+              count(*) FILTER (WHERE i.nj_start_date >= $${all.length + 1} AND (s.total_aum > 0 OR s.live_sip > 0))::int AS new_clients_fy,
               count(*) FILTER (WHERE s.latest_sip_date >= $${all.length + 2})::int AS sips_started_90,
-              count(*) FILTER (WHERE i.nj_start_date >= $${all.length + 2})::int AS new_clients_90
+              count(*) FILTER (WHERE i.nj_start_date >= $${all.length + 2} AND (s.total_aum > 0 OR s.live_sip > 0))::int AS new_clients_90
          ${FROM} WHERE s.batch_id = $1 AND ${where}`, [...all, fy, addDays(today, -90)]),
     db.query(
       `SELECT to_char(i.nj_start_date, 'YYYY-MM') AS m, count(*)::int AS n, coalesce(sum(s.total_aum),0) AS aum
-         ${FROM} WHERE s.batch_id = $1 AND ${where} AND i.nj_start_date >= $${all.length + 1} GROUP BY 1`, [...all, monthFrom]),
+         ${FROM} WHERE s.batch_id = $1 AND ${where} AND i.nj_start_date >= $${all.length + 1} AND (s.total_aum > 0 OR s.live_sip > 0) GROUP BY 1`, [...all, monthFrom]),
     db.query(
       `SELECT to_char(s.latest_sip_date, 'YYYY-MM') AS m, count(*)::int AS n, coalesce(sum(s.live_sip),0) AS sip
          ${FROM} WHERE s.batch_id = $1 AND ${where} AND s.latest_sip_date >= $${all.length + 1} GROUP BY 1`, [...all, monthFrom]),
@@ -103,7 +103,7 @@ async function leaderboard() {
               count(*) FILTER (WHERE s.latest_sip_date >= $2)::int AS sips_started_fy,
               count(*) FILTER (WHERE s.latest_sip_date >= $3)::int AS sips_started_90,
               coalesce(sum(s.live_sip) FILTER (WHERE s.latest_sip_date >= $2), 0) AS sip_added_fy,
-              count(*) FILTER (WHERE i.nj_start_date >= $2)::int AS new_clients_fy,
+              count(*) FILTER (WHERE i.nj_start_date >= $2 AND (s.total_aum > 0 OR s.live_sip > 0))::int AS new_clients_fy,
               count(*) FILTER (WHERE ${hasPms('i')})::int AS pms_clients,
               coalesce(sum(${pmsAum('i')}), 0) AS pms_aum,
               -- Investor List measures (null when only Business Insight reports are loaded)
