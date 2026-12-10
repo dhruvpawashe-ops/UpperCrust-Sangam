@@ -13,7 +13,7 @@ export default function WhatsApp({ mobile, text, small = true, label = 'WhatsApp
       <Modal title="WhatsApp message" onClose={() => setOpen(false)}
         footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
           <a className="btn btn-wa" href={waLink(mobile, msg)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><MessageCircle />Open in WhatsApp</a></>}>
-        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={7} style={{ width: '100%' }} />
+        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={Math.min(16, Math.max(6, (msg || '').split('\n').length + 3))} style={{ width: '100%' }} />
         <div className="small muted" style={{ marginTop: 6 }}>{mobile ? `To ${mobile}` : 'No mobile saved — you’ll pick the contact in WhatsApp.'} Edit freely before sending.</div>
       </Modal>
     )}

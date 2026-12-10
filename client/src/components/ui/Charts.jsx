@@ -57,10 +57,19 @@ const shortLabel = (max) => function short(v) {
 };
 const phone = () => typeof window !== 'undefined' && window.innerWidth < 700;
 
+// Ticks that round to the same text are shown once; a nearly flat line gets ±5% room so tiny moves don't look huge.
+const uniqueTicks = (fmt) => (v, i, t) => { const s = fmt(v); return i > 0 && fmt(t[i - 1].value) === s ? '' : s; };
+const flatRange = (vals) => {
+  const n = vals.filter((v) => Number.isFinite(v));
+  if (!n.length) return {};
+  const lo = Math.min(...n); const hi = Math.max(...n); const pad = Math.abs(hi) * 0.05;
+  return hi - lo < pad ? { min: lo - pad, max: hi + pad } : {};
+};
+
 export function BarChart({ labels, values, datasets, horizontal, format = (v) => v, onPick, colors, stacked }) {
   const ds = datasets || [{ data: values, backgroundColor: colors || GOLD }];
   const whole = ds.every((d) => d.data.every((v) => Number.isInteger(Number(v) || 0)));
-  const valueTicks = { callback: (v) => format(v), maxRotation: 0, autoSkipPadding: 14, ...(whole ? { precision: 0 } : {}) };
+  const valueTicks = { callback: uniqueTicks(format), maxRotation: 0, autoSkipPadding: 14, ...(whole ? { precision: 0 } : {}) };
   const catTicks = { autoSkip: false, font: { weight: '500' }, callback: shortLabel(phone() ? 14 : horizontal ? 24 : 12) };
   const radius = stacked ? 6 : 10;
   return (
@@ -101,6 +110,7 @@ export function DonutChart({ labels, values, format = (v) => v, onPick, colors =
 
 export function LineChart({ labels, series, format = (v) => v, rightFormat }) {
   const two = series.length > 1 && rightFormat;
+  const leftVals = series.filter((_, i) => !(two && i)).flatMap((s) => s.data.map(Number));
   return (
     <Line data={{ labels, datasets: series.map((s, i) => {
       const c = s.color || (i ? INK : GOLD);
@@ -115,8 +125,8 @@ export function LineChart({ labels, series, format = (v) => v, rightFormat }) {
           tooltip: { ...tooltip, displayColors: true, callbacks: { label: (c) => `${c.dataset.label}: ${(two && c.datasetIndex ? rightFormat : format)(c.raw)}` } } },
         scales: {
           x: { border: { display: false }, grid: { display: false } },
-          y: { border: { display: false }, grid: { color: 'rgba(30,70,110,.07)' }, ticks: { callback: (v) => format(v) } },
-          ...(two ? { y1: { position: 'right', beginAtZero: true, suggestedMin: 0, border: { display: false }, grid: { display: false }, ticks: { callback: (v) => rightFormat(v) } } } : {}),
+          y: { border: { display: false }, grid: { color: 'rgba(30,70,110,.07)' }, ...flatRange(leftVals), ticks: { callback: uniqueTicks(format) } },
+          ...(two ? { y1: { position: 'right', beginAtZero: true, suggestedMin: 0, border: { display: false }, grid: { display: false }, ticks: { callback: uniqueTicks(rightFormat) } } } : {}),
         },
       }} />
   );
