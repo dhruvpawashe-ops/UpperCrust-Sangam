@@ -17,7 +17,7 @@ const PAGES = {
   ContestDetail: lazy(() => import('./pages/ContestDetail.jsx')), Imports: lazy(() => import('./pages/Imports.jsx')),
   Settings: lazy(() => import('./pages/Settings.jsx')), Account: lazy(() => import('./pages/Account.jsx')),
   Cockpit: lazy(() => import('./pages/hubs/Cockpit.jsx')), ReviewMeeting: lazy(() => import('./pages/ReviewMeeting.jsx')),
-  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), Help: lazy(() => import('./pages/Help.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
+  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), Help: lazy(() => import('./pages/Help.jsx')), Feed: lazy(() => import('./pages/Feed.jsx')), MyTeam: lazy(() => import('./pages/MyTeam.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
 };
 
 // [path, page, permission]
@@ -29,7 +29,7 @@ const ROUTES = [
   ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/sips', 'Sips', ['sales.work', 'analytics.team']], ['/team', 'Team', 'analytics.team'],
   ['/cockpit', 'Cockpit', 'analytics.team'], ['/review/:rmId', 'ReviewMeeting', 'meetings.manage'], ['/meetings/:id', 'MeetingDetail'],
   ['/contests', 'Contests', ['sales.work', 'contests.manage']], ['/contests/:id', 'ContestDetail', ['sales.work', 'contests.manage']],
-  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'], ['/help', 'Help'],
+  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'], ['/help', 'Help'], ['/feed', 'Feed'], ['/my-team', 'MyTeam', 'team.juniors'],
 ];
 
 // Older addresses (and links inside earlier alerts) keep working.

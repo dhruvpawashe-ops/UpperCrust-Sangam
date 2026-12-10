@@ -16,6 +16,7 @@ import './styles/components.css';
 import './styles/pages.css';
 import './styles/login.css';
 import './styles/help.css';
+import './styles/feed.css';
 import './styles/mobile.css';
 import './styles/card.css';
 
