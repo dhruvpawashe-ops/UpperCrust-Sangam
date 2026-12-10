@@ -39,7 +39,7 @@
   .strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .strip > div { border-left: 0; border-top: 1px solid var(--bdr); } .strip .v { font-size: 20px; }
   .g2, .g3, .g21, .g12, .row2 { gap: 12px; }
-  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent); padding-right: 24px; }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { padding: 8px 12px; font-size: 13.5px; }
   .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
@@ -48,26 +48,50 @@
   .toolbar > select, .toolbar > input:not([type=checkbox]) { flex: 1 1 45%; min-width: 0 !important; width: auto; }
   .lede { font-size: 12.5px; }
 
-  /* Tables turn into stacked cards: title on top, then aligned label · value lines, actions at the bottom. */
-  .tbl table, .tbl tbody, .tbl tr { display: block; width: 100%; }
+  /* Tables turn into compact cards: title and headline figure on the first line, two figures under it,
+     the rest behind the arrow. Long lists stop at 60 with "Show more". */
+  .tbl-q, .tbl-q input { width: 100%; } .tbl-tools { width: 100%; } .tbl-q { flex: 1 1 100%; }
+  .tbl table, .tbl tbody { display: block; width: 100%; }
   .tbl thead { display: none; }
-  .tbl tr { position: relative; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .tbl tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 2px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  .tbl tbody tr:nth-child(even) td { background: none; }
+  .tbl tbody tr:nth-child(even) { background: #fbfdff; }
   .tbl tbody tr:last-child { border-bottom: 0; }
-  .tbl td { border: 0 !important; padding: 4px 0 !important; display: flex; align-items: baseline; gap: 12px; font-size: 13px; text-align: left !important; }
-  .tbl td::before { content: attr(data-label); width: 36%; flex: none; color: var(--ink4); font-size: 10.5px; font-weight: 600; letter-spacing: .7px; text-transform: uppercase; line-height: 1.5; }
-  .tbl td .td-v { flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere; }
-  .tbl td .td-v > div, .tbl td .td-v > span { text-align: inherit; }
-  .tbl td[data-label=""]::before { content: none; }
-  .tbl td.td-title { display: block; font-size: 14.5px; padding: 0 28px 6px 0 !important; }
-  .tbl td.td-title::before { content: none; }
-  .tbl td.td-title .td-v { text-align: left; }
-  .tbl td.td-lead { position: absolute; top: 12px; right: 14px; width: auto; padding: 0 !important; }
-  .tbl td.td-lead .td-v { text-align: right; }
-  .tbl td.td-act { display: block; padding-top: 8px !important; }
-  .tbl td.td-act .td-v { text-align: left; }
+  .tbl td { border: 0 !important; padding: 0 !important; font-size: 13px; text-align: left !important; }
+  .tbl tr.tr-c:hover td:first-child { box-shadow: none; }
+  .tbl td .td-v { min-width: 0; overflow-wrap: anywhere; }
+  .tbl td.td-lead { order: 0; flex: none; }
+  .tbl td.td-title { order: 1; flex: 1 1 0; min-width: 0; font-size: 14.5px; }
+  .tbl td.td-title .small { font-size: 12px; }
+  .tbl td.td-prim { order: 2; flex: none; max-width: 45%; font-weight: 700; font-size: 14px; text-align: right !important; }
+  .tbl td.td-prim::after { content: attr(data-label); display: block; font-size: 10px; font-weight: 600; letter-spacing: .4px; color: var(--ink4); text-transform: uppercase; }
+  .tbl td.td-exp { order: 3; display: block; flex: none; }
+  /* Hand-built tables (no card roles): every cell is a label · value line under the title. */
+  .tbl:not(.heat-wrap) td:not(.td-title):not(.td-lead):not(.td-prim):not(.td-sum):not(.td-more):not(.td-act):not(.td-exp):not(.td-go) {
+    order: 6; flex: 1 1 100%; display: flex; align-items: baseline; gap: 12px; padding: 5px 0 !important; }
+  .tbl:not(.heat-wrap) td:not(.td-title):not(.td-lead):not(.td-prim):not(.td-sum):not(.td-more):not(.td-act):not(.td-exp):not(.td-go)::before {
+    content: attr(data-label); width: 38%; flex: none; color: var(--ink4); font-size: 10.5px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; line-height: 1.5; }
+  .tbl:not(.heat-wrap) td:not([class*="td-"]) .td-v { flex: 1; text-align: right; }
+  .tbl td.td-go { display: none; }
+  .tbl tr::after { content: ''; order: 4; flex: 0 0 100%; height: 0; }
+  .tbl td.td-sum { order: 5; display: inline-flex; align-items: baseline; gap: 5px; flex: 0 1 auto; max-width: 100%; color: var(--ink2); font-size: 12.5px; margin-right: 8px; }
+  .tbl td.td-sum::before { content: attr(data-label); color: var(--ink4); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .tbl td.td-sum + td.td-sum::after { content: none; }
+  .tbl td.td-more { order: 6; display: none; flex: 1 1 100%; align-items: baseline; gap: 12px; padding: 5px 0 !important; border-top: 1px dashed var(--line) !important; }
+  .tbl tr.tr-open td.td-more { display: flex; }
+  .tbl td.td-more::before { content: attr(data-label); width: 38%; flex: none; color: var(--ink4); font-size: 10.5px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; line-height: 1.5; }
+  .tbl td.td-more .td-v { flex: 1; text-align: right; }
+  .tbl td.td-act { order: 7; flex: 1 1 100%; padding-top: 8px !important; }
   .tbl td.td-act .td-v > div { flex-wrap: wrap; }
+  .tbl td[data-label=""]::before { content: none; }
+  .tbl tr.tr-open td.td-sum:first-of-type { margin-top: 0; }
+  .exp-btn { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--bdr); background: var(--sur); color: var(--ink3); display: grid; place-items: center; padding: 0; }
+  .exp-btn svg { width: 16px; height: 16px; transition: transform .2s; }
+  .exp-btn[aria-expanded="true"] { background: var(--glt); color: var(--gold); border-color: var(--gbdr); }
+  .exp-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
   .tbl-inner { max-height: none !important; }
-  .tbl tr.tr-c:hover td { background: none; }
+  .tbl tr.tr-c:hover td { background: none !important; }
+  .tbl tr.tr-c:active { background: var(--gbg); }
   .kanban { grid-template-columns: repeat(6, 82vw); }
   .mdl { border-radius: 18px; } .mdl-hd { font-size: 19px; padding: 14px 16px 8px; } .mdl-bd { padding: 6px 16px 14px; }
   .drawer-t { font-size: 20px; }
