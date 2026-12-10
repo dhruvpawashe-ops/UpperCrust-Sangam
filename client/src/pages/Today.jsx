@@ -31,10 +31,13 @@ function SalesHome({ title }) {
     api.get('/api/analytics/overview'), api.get('/api/opportunities', { pageSize: 6 }), api.get('/api/tasks', { view: 'mine' }),
     api.get('/api/analytics/changes'), api.get('/api/reviews/coverage'), api.get('/api/contests'),
     api.get('/api/insights/book'), api.get('/api/tickets/summary'), api.get('/api/insights/lists'), api.get('/api/holdings/due'),
-    api.get('/api/sips/overview').catch(() => null),
+    api.get('/api/sips/overview').catch(() => null), api.get('/api/feed/upcoming').catch(() => []),
   ]), []);
   if (!data) return <AppShell title={title}><Spinner /></AppShell>;
-  const [ov, opps, tasks, changes, cov, contests, ins, tix, lists, due, sips] = data;
+  const [ov, opps, tasks, changes, cov, contests, ins, tix, lists, due, sips, events] = data;
+  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = events.filter((e) => new Date(e.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === todayKey);
+  const at = (d) => new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
   const sipb = sips?.period && { clients: sips.debits?.bounced_clients || 0, amount: sips.debits?.bounced_amount, label: `${fdate(sips.period.from)} – ${fdate(sips.period.to)}` };
   const fy = ins.batch?.salesFy?.label || 'report FY';
   const b = ov.book;
@@ -58,6 +61,9 @@ function SalesHome({ title }) {
       </Hero>
 
       <Insights items={[
+        today.length > 0 && { icon: CalendarClock, tone: 'gold', title: today.length === 1 ? `${today[0].title} · ${at(today[0].starts_at)}` : `${num(today.length)} team events today`,
+          sub: today.length === 1 ? (today[0].my_rsvp ? `You said: ${today[0].my_rsvp === 'going' ? 'going' : today[0].my_rsvp === 'maybe' ? 'maybe' : 'can’t make it'}` : 'Say if you’re coming') : today.map((e) => `${at(e.starts_at)} ${e.title}`).join(' · '),
+          onClick: () => nav(today.length === 1 ? `/feed#${today[0].id}` : '/feed') },
         tix.for_me > 0 && { icon: Ticket, tone: tix.for_me_late ? 'red' : '', title: `${num(tix.for_me)} ${tix.for_me === 1 ? "ticket" : "tickets"} waiting for you`, sub: tix.for_me_late ? `${num(tix.for_me_late)} past their deadline` : 'Open your tickets', onClick: () => nav('/requests') },
         due.length > 0 && { icon: CalendarClock, tone: 'amb', title: `${num(due.length)} maturities & renewals coming up`, sub: `Next: ${due[0].client} — ${due[0].event.toLowerCase()} ${fdate(due[0].on_date)}`, onClick: () => nav('/growth?tab=lists&list=due') },
         sipb?.clients > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(sipb.clients)} clients had a SIP bounce`, sub: `${fc(sipb.amount)} missed in ${sipb.label} — call before the next date`, onClick: () => nav('/sips?tab=bounces') },

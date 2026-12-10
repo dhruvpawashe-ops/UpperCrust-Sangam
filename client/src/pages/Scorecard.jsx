@@ -9,7 +9,7 @@ import { Progress, Tabs } from '../components/ui/bits';
 import RmDrawer from '../components/domain/RmDrawer';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
-import { ago, cr, fc, num, pct, roleName } from '../lib/formatters';
+import { ago, cr, fc, num, pct, roleName, SALES_ROLES } from '../lib/formatters';
 
 export default function Scorecard() {
   const nav = useNavigate();
@@ -18,7 +18,7 @@ export default function Scorecard() {
   const { data } = useApi(() => Promise.all([api.get('/api/analytics/leaderboard'), api.get('/api/analytics/concentration')]), []);
   if (!data) return <AppShell title="Team scorecard"><Spinner /></AppShell>;
   const [lb, conc] = data;
-  const rows = lb.rows.filter((r) => ['rm', 'branch_manager'].includes(r.role) && r.investors > 0);
+  const rows = lb.rows.filter((r) => SALES_ROLES.includes(r.role) && r.investors > 0);
   const byAum = [...rows].sort((a, b) => b.aum - a.aum);
   const byDisc = [...rows].sort((a, b) => b.discipline - a.discipline);
 

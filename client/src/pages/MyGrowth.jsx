@@ -1,8 +1,9 @@
 // My growth: everything about one RM's book and effort on one screen — the centre of an RM's day.
+import RmSwitch from '../components/ui/RmSwitch';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import Spinner from '../components/ui/Spinner';
-import { Notice, Select } from '../components/ui/bits';
+import { Notice } from '../components/ui/bits';
 import BookOverview from '../components/growth/BookOverview';
 import Standing, { ranks } from '../components/growth/Standing';
 import HealthScore from '../components/growth/HealthScore';
@@ -26,13 +27,13 @@ export default function MyGrowth() {
   const score = useApi(() => api.get('/api/insights/score', { userId: who }), [who]);
   const b = book.data;
   const rank = board.data ? ranks(board.data.rows, who) : {};
-  const name = salesPeople.find((u) => u.id === who)?.full_name;
+  const name = [...salesPeople].find((u) => u.id === who)?.full_name;
 
   return (
     <AppShell title={who === user.id ? 'My growth' : `Growth · ${name || ''}`} subtitle="Book, sales, momentum and effort — all in one place"
-      actions={isManager() && <Select value={who} onChange={(v) => set({ userId: v })} options={salesPeople.map((u) => [u.id, u.full_name])} style={{ width: 'auto' }} />}>
+      actions={<RmSwitch value={who} onChange={(v) => set({ userId: v })} />}>
       {!b ? <Spinner /> : !b.batch ? <Notice>No NJ report has been uploaded yet.</Notice> : (<>
-        <BookOverview b={b} onTier={(p) => nav(`/clients?tier=${p.key}${who !== user.id ? `&ownerId=${who}` : ''}`)} />
+        <BookOverview b={b} onTier={(p) => (who === user.id || isManager()) && nav(`/clients?tier=${p.key}${who !== user.id ? `&ownerId=${who}` : ''}`)} />
         {board.data && <Standing rank={rank} onOpen={() => set({ tab: 'leaderboard' })} />}
         <HealthScore data={score.data} />
         <Momentum b={b} />

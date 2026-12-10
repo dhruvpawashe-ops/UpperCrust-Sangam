@@ -13,10 +13,10 @@ import { Empty, Seg } from '../components/ui/bits';
 import RmDrawer from '../components/domain/RmDrawer';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
-import { ago, cr, fc, fdate, label, num, TIER_ORDER } from '../lib/formatters';
+import { ago, cr, fc, fdate, label, num, SALES_ROLES, TIER_ORDER } from '../lib/formatters';
 import { FEED_KINDS, TIER_COLORS } from '../lib/labels';
 
-const sales = (r) => ['rm', 'branch_manager'].includes(r.role);
+const sales = (r) => SALES_ROLES.includes(r.role);
 
 export default function Command() {
   const nav = useNavigate();

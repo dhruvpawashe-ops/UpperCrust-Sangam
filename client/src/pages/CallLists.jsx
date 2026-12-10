@@ -1,10 +1,11 @@
 // Call lists: ready-made lists built straight from the NJ reports, sized and sorted by what's at stake.
+import RmSwitch from '../components/ui/RmSwitch';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import KPICard from '../components/ui/KPICard';
 import DataTable from '../components/ui/DataTable';
 import Spinner from '../components/ui/Spinner';
-import { Notice, Select, Tier } from '../components/ui/bits';
+import { Notice, Tier } from '../components/ui/bits';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
@@ -64,7 +65,7 @@ export const LIST_KEYS = Object.keys(LISTS);
 
 export default function CallLists() {
   const nav = useNavigate();
-  const { isManager, salesPeople } = useAuth();
+  const { isManager } = useAuth();
   const [f, set] = useFilters({ list: 'pms' });
   const q = { userId: f.userId };
   const counts = useApi(async () => {
@@ -79,7 +80,7 @@ export default function CallLists() {
 
   return (
     <AppShell title="Call lists" subtitle="Ready-made lists from the latest NJ report"
-      actions={isManager() && <Select value={f.userId || ''} onChange={(v) => set({ userId: v })} blank="Whole team" options={salesPeople.map((u) => [u.id, u.full_name])} style={{ width: 'auto' }} />}>
+      actions={<RmSwitch value={f.userId} onChange={(v) => set({ userId: v })} wholeTeam />}>
       <div className="cards c3">
         {LIST_KEYS.map((k) => (
           <KPICard key={k} label={LISTS[k].label} value={counts.data ? num(counts.data[k].n) : '…'} sub={counts.data ? LISTS[k].sub(counts.data[k]) : ''}
