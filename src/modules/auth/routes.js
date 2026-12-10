@@ -14,7 +14,7 @@ router.post('/login', loginLimiter, ah(async (req, res) => {
 }));
 
 router.get('/me', authenticate, (req, res) => {
-  res.json({ user: svc.publicUser(req.user), permissions: PERMISSIONS[req.user.role] });
+  res.json({ user: svc.publicUser(req.user), permissions: PERMISSIONS[req.user.role], juniors: req.user.juniors || [] });
 });
 
 router.post('/change-password', authenticate, ah(async (req, res) => {
