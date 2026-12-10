@@ -814,3 +814,67 @@ test('investor list: first list may share its date with the Business Insight rep
   await call('admin', 'POST', `/api/imports/${again.body.id}/commit`);
   assert.equal(await st(bi.id), 'superseded');
 });
+
+test('senior RM: own book, plus the performance of the RMs who report to them', { skip }, async () => {
+  const u = await call('admin', 'POST', '/api/org/users', { username: 'senior1', fullName: 'Senior One', role: 'senior_rm', tempPassword: 'Welcome12345' });
+  users.senior1 = u;
+  tokens.senior1 = (await call(null, 'POST', '/api/auth/login', { username: 'senior1', password: 'Welcome12345' })).token;
+  tokens.senior1 = (await call('senior1', 'POST', '/api/auth/change-password', { currentPassword: 'Welcome12345', newPassword: 'senior1Pass12345' })).token;
+  await call('admin', 'PATCH', `/api/org/users/${users.manoj.id}`, { managerId: u.id });
+  const me = await call('senior1', 'GET', '/api/auth/me');
+  assert.deepEqual(me.juniors, [users.manoj.id]);
+  assert.ok(me.permissions.includes('team.juniors'));
+  // A junior's growth and SIPs open; anyone else's do not; client lists stay their own.
+  assert.equal((await call('senior1', 'GET', `/api/insights/book?userId=${users.manoj.id}`, undefined, { raw: true })).status, 200);
+  assert.equal((await call('senior1', 'GET', `/api/performance?userId=${users.manoj.id}`, undefined, { raw: true })).status, 200);
+  assert.equal((await call('senior1', 'GET', `/api/sips/overview?userId=${users.manoj.id}`, undefined, { raw: true })).status, 200);
+  assert.equal((await call('senior1', 'GET', `/api/insights/book?userId=${users.dhaval.id}`, undefined, { raw: true })).status, 403);
+  assert.equal((await call('senior1', 'GET', `/api/performance?userId=${users.dhaval.id}`, undefined, { raw: true })).status, 403);
+  assert.equal((await call('senior1', 'GET', '/api/investors?pageSize=1')).total, 0, 'a senior with no clients of their own lists none');
+  assert.equal((await call('senior1', 'GET', '/api/cockpit/grid', undefined, { raw: true })).status, 403);
+  // A senior RM holds a book, so leaders set targets for them like any RM.
+  const tg = await call('admin', 'GET', '/api/targets');
+  assert.ok(tg.rows.some((r) => r.userId === u.id));
+  await call('admin', 'PATCH', `/api/org/users/${users.manoj.id}`, { managerId: users.bmgr.id });
+  assert.deepEqual((await call('senior1', 'GET', '/api/auth/me')).juniors, []);
+});
+
+test('team feed: posts, wins, events with RSVPs and alerts, client meetings, reactions, comments', { skip }, async () => {
+  const inAnHour = new Date(Date.now() + 3600e3).toISOString();
+  const unread = async (who) => (await call(who, 'GET', '/api/notifications')).items.filter((n) => !n.is_read);
+  const before = (await unread('dhaval')).length;
+  const ev = await call('admin', 'POST', '/api/feed', { kind: 'event', title: 'Monthly team meeting', startsAt: inAnHour, place: 'Board room' });
+  assert.equal((await unread('dhaval')).length, before + 1, 'everyone is told about a firm event');
+  await call('dhaval', 'POST', `/api/feed/${ev.id}/rsvp`, { answer: 'going' });
+  await call('manoj', 'POST', `/api/feed/${ev.id}/rsvp`, { answer: 'maybe' });
+  await call('manoj', 'POST', `/api/feed/${ev.id}/rsvp`, { answer: 'going' });
+
+  const cm = await call('manoj', 'POST', '/api/feed', { kind: 'client_meeting', title: 'SIP review', startsAt: inAnHour, clientName: 'Shah family', place: 'Alkapuri' });
+  const m0 = (await unread('manoj')).length;
+  await call('dhaval', 'POST', `/api/feed/${cm.id}/rsvp`, { answer: 'going' });
+  assert.equal((await unread('manoj')).length, m0 + 1, 'the RM hears that someone can join');
+
+  const win = await call('dhaval', 'POST', '/api/feed', { kind: 'win', body: 'Closed a ₹50,000 SIP today' });
+  assert.equal((await call('manoj', 'POST', `/api/feed/${win.id}/react`, { reaction: 'clap' })).on, true);
+  assert.equal((await call('manoj', 'POST', `/api/feed/${win.id}/react`, { reaction: 'clap' })).on, false, 'a second tap takes it back');
+  await call('manoj', 'POST', `/api/feed/${win.id}/react`, { reaction: 'celebrate' });
+  await call('ops1', 'POST', `/api/feed/${win.id}/comments`, { body: 'Well done!' });
+
+  const feed = await call('ops1', 'GET', '/api/feed');
+  const byId = Object.fromEntries(feed.rows.map((p) => [p.id, p]));
+  assert.equal(byId[ev.id].rsvps.filter((r) => r.answer === 'going').length, 2);
+  assert.deepEqual(byId[win.id].reactions, { celebrate: 1 });
+  assert.equal(byId[win.id].comment_count, 1);
+  assert.equal(byId[cm.id].client_name, 'Shah family');
+  const up = await call('manoj', 'GET', '/api/feed/upcoming');
+  assert.deepEqual(up.map((e) => e.id).sort(), [ev.id, cm.id].sort());
+  assert.equal(up.find((e) => e.id === ev.id).my_rsvp, 'going');
+
+  assert.equal((await call('manoj', 'DELETE', `/api/feed/${win.id}`, undefined, { raw: true })).status, 403, 'only the author or leadership removes');
+  assert.equal((await call('manoj', 'POST', `/api/feed/${win.id}/pin`, { pinned: true }, { raw: true })).status, 403);
+  await call('admin', 'POST', `/api/feed/${win.id}/pin`, { pinned: true });
+  assert.equal((await call('manoj', 'GET', '/api/feed')).rows[0].id, win.id, 'pinned posts sit on top');
+  await call('dhaval', 'DELETE', `/api/feed/${win.id}`);
+  assert.ok(!(await call('manoj', 'GET', '/api/feed')).rows.some((p) => p.id === win.id));
+  assert.equal((await call('manoj', 'POST', '/api/feed', { kind: 'event', title: 'No time' }, { raw: true })).status, 400, 'events need a time');
+});
