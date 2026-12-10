@@ -57,7 +57,8 @@ export default function SipBounces() {
           { key: 'name', label: 'Client', render: (r) => <><b>{r.name}</b> <Tier t={r.tier} /><div className="small muted">{r.schemes}</div></> },
           ...(manager ? [{ key: 'rm_name', label: 'RM' }] : []),
           { key: 'amount', label: 'Missed', align: 'r', sort: true, render: (r) => <>{fc(r.amount)}<div className="small muted">{r.instalments} instalment{r.instalments > 1 ? 's' : ''}</div></> },
-          { key: 'reason_group', label: 'Why', sort: true, render: (r) => <><span className={`bdg ${WHO[r.who]?.[1] || 'bdg-gray'}`}>{r.reason_group}</span>{r.months > 1 && <div className="small neg">{r.months} months running</div>}</> },
+          { key: 'reason_group', label: 'Why', sort: true, render: (r) => <><span className={`bdg ${WHO[r.who]?.[1] || 'bdg-gray'}`}>{r.reason_group}</span>
+            {r.reason && r.reason_group === 'Other' && <div className="small muted" title={r.reason} style={{ maxWidth: 200, whiteSpace: 'normal' }}>{r.reason.length > 70 ? `${r.reason.slice(0, 70)}…` : r.reason}</div>}{r.months > 1 && <div className="small neg">{r.months} months running</div>}</> },
           { key: 'step', label: 'Next step', render: (r) => <span className="small">{r.step}</span> },
           { key: 'bank', label: 'Bank', render: (r) => <span className="small">{r.bank}<div className="muted">{fdate(r.last_date)}</div></span> },
           { key: 'act', label: '', noExport: true, render: (r) => (DONE.includes(r.action?.status) ? <span className="small muted">Sorted</span> : (
