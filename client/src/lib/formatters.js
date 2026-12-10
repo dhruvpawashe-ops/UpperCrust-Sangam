@@ -37,9 +37,11 @@ export function dueIn(s) {
 export const label = (s) => String(s ?? '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
 const ROLE = { admin: 'Admin', head: 'Business head', management: 'Management', branch_manager: 'Branch manager',
-  rm: 'Relationship manager', ops_manager: 'Operations manager', ops_executive: 'Operations executive' };
+  senior_rm: 'Senior relationship manager', rm: 'Relationship manager', ops_manager: 'Operations manager', ops_executive: 'Operations executive' };
 export const roleName = (r) => ROLE[r] || label(r);
 export const ROLES = Object.keys(ROLE);
+// People who hold a client book (shown on leaderboards, targets, SIP and growth views).
+export const SALES_ROLES = ['rm', 'senior_rm', 'branch_manager'];
 
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 export const toLocalInput = (d = new Date()) => new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 16);

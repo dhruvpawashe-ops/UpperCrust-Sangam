@@ -9,6 +9,13 @@ export const FAQ = [
     ['Can I use Sangam on my phone?', 'Yes. Open the same address in your phone browser. For one-tap access, use “Add to Home Screen” from the browser menu.'],
     ['Is there a walkthrough of all features?', 'Yes — the guided tour on this page takes about two minutes and walks you across the real screens.'],
   ] },
+  { cat: 'Team feed', who: 'all', items: [
+    ['What is the Team feed?', 'One place for the whole firm: news, wins, events and client meetings. Everyone can post, react and comment.', ['Open Team feed', '/feed']],
+    ['How do I invite everyone to a meeting?', 'Team feed → Event. Add a title, time and place. Everyone gets an alert and taps Going, Maybe or Can’t make it — you see who is coming.'],
+    ['Can a colleague join my client meeting?', 'Yes. Post it as a Client meeting with the time and client. Anyone free taps “I can join” and you get an alert.'],
+    ['Where do I see what’s coming up?', '“Coming up” on the Team feed lists events and client meetings for the next two weeks. Today also shows anything happening today.'],
+    ['Can I delete or pin a post?', 'You can remove your own posts. Leadership can remove any post and pin important ones to the top.'],
+  ] },
   { cat: 'Clients and data', who: 'all', items: [
     ['Where does client data come from?', 'From the NJ Investor List, uploaded every month by the admin. AUM, live SIP, RM, birthdays and contact details refresh with each upload. Anything you type yourself (a corrected mobile, notes, other products) is never overwritten.'],
     ['Why does a client show under the wrong RM?', 'Sangam follows the RM name in the NJ report. If a client should sit with someone else, ask your admin — they can move it in Cockpit → Move clients, and the move stays even after the next upload.'],
@@ -57,6 +64,7 @@ export const FAQ = [
     ['How do I run a review meeting with an RM?', 'Cockpit → RM grid → click the RM. You get their scorecard, strengths and concerns, trends, SIPs, clients to discuss and past actions. Save notes and agreed actions — they become the RM’s tasks.'],
     ['How do I move clients between RMs?', 'Cockpit → Move clients. Pick whose clients, tick them (or move all), choose the new RM. The move survives NJ uploads; “Back to NJ mapping” undoes it.', ['Move clients', '/cockpit?tab=move']],
     ['How do I set targets for everyone at once?', 'Cockpit → Bulk targets: one month, one measure, one number, many RMs. Fine-tune one RM in Team → Targets.'],
+    ['What is a Senior relationship manager?', 'An RM with their own book who can also see how the RMs reporting to them are doing (My team, and their growth, SIPs and call lists). Set “Reports to” for the junior RMs in Settings → People.'],
     ['Can I see an RM’s own screens?', 'Yes — the eye button in the RM grid opens their growth page; SIPs and call lists have an RM picker too.'],
     ['Who downloaded client data?', 'Cockpit → Downloads lists every Excel download in the last 90 days, flagged when it had mobile, PAN or email.'],
   ] },

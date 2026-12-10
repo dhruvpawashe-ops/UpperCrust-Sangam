@@ -22,6 +22,7 @@ export const STEPS = [
   { who: 'lead', path: '/cockpit', perm: 'analytics.team', target: ['.heat-name button.link', HDR], title: 'Review meetings', body: 'Click an RM to open everything about them for a one-to-one. Save notes and agreed actions — they land on the RM’s to-do list.' },
   { who: 'lead', path: '/team', perm: 'analytics.team', target: [TABS, HDR], title: 'Team', body: 'Leaderboard, book health, discipline, monthly targets and the activity log.' },
   { who: 'lead', path: '/data', perm: ['imports.view', 'imports.manage'], target: ['.upl-steps', HDR], title: 'NJ data upload', body: 'Each month: 1 Investor List, 2 SIP report, 3 Business Insight. Nothing changes until you check and Commit, and the latest upload can be undone.' },
+  { who: 'all', path: '/feed', target: ['.fd-compose', HDR], title: 'Team feed', body: 'Share news and wins, invite everyone to a meeting, or ask a colleague to join a client visit. People react, comment and say if they’re coming.' },
   { who: 'all', path: null, keep: true, target: ['[data-tour=alerts]'], title: 'Alerts', body: 'Tickets sent to you, review meeting notes and other things that need you show up here.' },
   { who: 'all', path: '/help', target: ['[data-tour=faq-search]', HDR], title: 'Help and FAQs', body: 'Answers to the common questions live here, and you can take this tour again any time. That’s it — you’re ready.' },
 ];
