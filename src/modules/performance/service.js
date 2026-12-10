@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN, canViewRm } = require('../../middleware/rbac');
 // A person's results over any time horizon, compared with the previous period and the team.
 const db = require('../../db/pool');
 const metrics = require('../metrics/service');
@@ -29,6 +30,7 @@ async function assertCanView(viewer, userId) {
   if (!u) throw notFound('Person not found');
   if (viewer.id === userId || ['admin', 'head', 'management'].includes(viewer.role)) return u;
   if (viewer.role === 'branch_manager' && u.branch_id === viewer.branch_id) return u;
+  if (canViewRm(viewer, userId)) return u;
   throw forbidden('You can only see your own performance');
 }
 
@@ -37,7 +39,7 @@ async function get(viewer, { userId, horizon, from, to }) {
   const cur = range(horizon, from, to);
   const len = days(cur.from, cur.to);
   const prev = { from: addDays(cur.from, -len), to: addDays(cur.from, -1) };
-  const { rows: team } = await db.query(`SELECT id FROM users WHERE is_active AND role IN ('rm','branch_manager')`);
+  const { rows: team } = await db.query(`SELECT id FROM users WHERE is_active AND role IN ${SALES_IN}`);
   const teamIds = [...new Set([...team.map((t) => t.id), who.id])];
 
   const [now, before] = await Promise.all([metrics.compute(teamIds, cur.from, cur.to), metrics.compute([who.id], prev.from, prev.to)]);
