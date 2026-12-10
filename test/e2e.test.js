@@ -173,14 +173,19 @@ test('org: map NJ codes → RMs moves ownership', { skip }, async () => {
 });
 
 test('rbac: RM sees only own book; cross-RM access is 404', { skip }, async () => {
+  // The client list counts clients (money or a live SIP) like every other screen; zero-balance NJ rows on request.
   const mine = await call('manoj', 'GET', '/api/investors?pageSize=5');
-  assert.equal(mine.total, 510);
+  assert.equal(mine.total, await activeClients(users.manoj.id));
+  const everyone = await call('manoj', 'GET', '/api/investors?pageSize=1&segment=everyone');
+  assert.equal(everyone.total, 510);
+  const zero = await call('manoj', 'GET', '/api/investors?pageSize=1&segment=dormant');
+  assert.equal(mine.total + zero.total, 510, 'clients + zero-balance accounts = the whole NJ list');
   const theirs = await call('dhaval', 'GET', '/api/investors?pageSize=1');
   const peek = await call('manoj', 'GET', `/api/investors/${theirs.rows[0].id}`, undefined, { raw: true });
   assert.equal(peek.status, 404);
   const bm = await call('bmgr', 'GET', '/api/investors?pageSize=1');
-  assert.equal(bm.total, 510 + 947, 'branch manager sees the branch');
-  const ops = await call('ops1', 'GET', '/api/investors?pageSize=1');
+  assert.equal(bm.total, await activeClients(users.manoj.id) + await activeClients(users.dhaval.id), 'branch manager sees the branch');
+  const ops = await call('ops1', 'GET', '/api/investors?pageSize=1&segment=everyone');
   assert.equal(ops.total, 3633, 'ops sees everyone (service)');
   const opp = await call('manoj', 'GET', '/api/opportunities?pageSize=500');
   const ids = new Set(mine.rows.map((r) => r.id));
@@ -698,8 +703,7 @@ test('exports: Excel is built server-side, formulas defused, every export audite
   assert.equal(ws.A2.v, '\'=HYPERLINK("x")'); assert.ok(!ws.A2.f, 'no formula');
   const cl = await fetch(`${base}/api/investors/export.xlsx`, { headers: { Authorization: `Bearer ${tokens.manoj}` } });
   const rows = XLSX.utils.sheet_to_json(XLSX.read(Buffer.from(await cl.arrayBuffer()), { type: 'buffer' }).Sheets.Clients);
-  const { rows: [own] } = await db.query(`SELECT count(*)::int AS n FROM sangam.investors WHERE owner_user_id = $1 AND in_latest_feed`, [users.manoj.id]);
-  assert.equal(rows.length, own.n, 'an RM exports exactly their own clients');
+  assert.equal(rows.length, await activeClients(users.manoj.id), 'an RM exports exactly their own clients');
   const { rows: a } = await db.query(`SELECT after FROM sangam.audit_log WHERE action = 'export' AND actor_id = $1 ORDER BY id DESC LIMIT 2`, [users.manoj.id]);
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM sangam.audit_log WHERE action = 'export'`)).rows[0].n - before, 2);
   assert.ok(a.some((x) => x.after.sensitive.includes('Mobile')));
