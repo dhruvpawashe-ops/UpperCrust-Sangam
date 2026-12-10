@@ -1,6 +1,6 @@
 // Users: create, change role/branch/manager, deactivate, reset password. Auto-created RM logins are flagged until a password is issued.
 import { useState } from 'react';
-import { KeyRound } from 'lucide-react';
+import { FileDown, KeyRound } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
@@ -9,6 +9,7 @@ import DataTable from '../ui/DataTable';
 import { Modal } from '../ui/Overlay';
 import { Field, Select, Status } from '../ui/bits';
 import Spinner from '../ui/Spinner';
+import LoginSheet from './LoginSheet';
 
 const temp = () => `Sangam${Math.random().toString(36).slice(2, 6)}${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -68,7 +69,7 @@ export default function People({ branches }) {
   return (<>
     {pending.length > 0 && <div className="notice">{pending.length} RM login(s) were created automatically from names in the NJ report. Click “Issue password” next to each so they can sign in, and check their branch.</div>}
     <DataTable title="People" sub={`${data.filter((u) => u.is_active).length} active`}
-      actions={<><label className="chk"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show inactive</label><button className="btn btn-gold btn-sm" onClick={() => setModal({ k: 'user' })}>+ Add person</button></>}
+      actions={<><label className="chk"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show inactive</label><button className="btn btn-sm" onClick={() => setModal({ k: 'sheet' })}><FileDown />Sign-in sheet</button><button className="btn btn-gold btn-sm" onClick={() => setModal({ k: 'user' })}>+ Add person</button></>}
       rows={data} initialSort={{ key: 'auto_created', dir: 'desc' }}
       cols={[
         { key: 'full_name', label: 'Name', sort: true, render: (u) => <><b>{u.full_name}</b> {u.auto_created && <span className="bdg bdg-amb">needs password</span>}<div className="small muted">@{u.username}</div></> },
@@ -84,6 +85,7 @@ export default function People({ branches }) {
           </div>) },
       ]} />
     {modal?.k === 'user' && <UserModal user={modal.u} branches={branches} managers={managers} onClose={() => setModal(null)} onSaved={reload} />}
+    {modal?.k === 'sheet' && <LoginSheet people={data} onClose={() => setModal(null)} onDone={reload} />}
     {modal?.k === 'reset' && <ResetModal user={modal.u} onClose={() => setModal(null)} onSaved={reload} />}
   </>);
 }
