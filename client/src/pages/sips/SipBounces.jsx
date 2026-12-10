@@ -33,7 +33,7 @@ export default function SipBounces() {
   const rows = show === 'open' ? open : data.rows;
   const opsCount = open.filter((r) => r.who === 'ops').length;
   const opp = (r) => ({ id: r.action.id, investor: r.name, title: `SIP of ${fc(r.amount)} bounced — ${r.reason_group}` });
-  const draft = (r) => DRAFTS.sipBounce({ ...r, scheme: r.schemes?.split(', ')[0] });
+  const draft = (r) => DRAFTS.sipBounce(r);
   const ticket = (r) => ({
     category: 'sip_issue', priority: r.months > 1 ? 'high' : undefined, amount: r.amount, scheme: r.schemes?.split(', ')[0],
     subject: `SIP bounced — ${r.reason_group} — ${r.name}`.slice(0, 200),
