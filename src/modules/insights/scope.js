@@ -1,7 +1,7 @@
 'use strict';
 // Shared by the insight modules: the latest committed NJ report, and which owners a caller may look at.
 const db = require('../../db/pool');
-const { scopeOf } = require('../../middleware/rbac');
+const { scopeOf, canViewRm } = require('../../middleware/rbac');
 const { forbidden } = require('../../lib/errors');
 
 async function latestBatch() {
@@ -14,7 +14,7 @@ async function latestBatch() {
 function ownerScope(user, userId, params) {
   const scope = scopeOf(user);
   if (userId && userId !== user.id) {
-    if (scope === 'own') throw forbidden('You can only see your own book');
+    if (scope === 'own' && !canViewRm(user, userId)) throw forbidden('You can only see your own book');
     params.push(userId);
     const f = `i.owner_user_id = $${params.length}`;
     if (scope === 'branch') { params.push(user.branch_id); return `${f} AND i.branch_id = $${params.length}`; }

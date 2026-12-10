@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Firm-wide book health for leaders, from the NJ report: where AUM growth came from, how concentrated each
 // book is, PMS reach, how long clients have stayed, who left, and whether the data itself can be trusted.
 const db = require('../../db/pool');
@@ -8,7 +9,7 @@ const { latestBatch, lastTwoBatches, hasPms, pmsAum } = require('./scope');
 const { scores } = require('./score');
 
 const RMS = `SELECT u.id, u.full_name AS name, br.name AS branch FROM users u LEFT JOIN branches br ON br.id = u.branch_id
-              WHERE u.is_active AND u.role IN ('rm', 'branch_manager')`;
+              WHERE u.is_active AND u.role IN ${SALES_IN}`;
 
 // Per RM: book size, top-10 share, ₹1 Cr+ clients, largest client, PMS reach.
 async function books() {

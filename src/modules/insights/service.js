@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Book analytics straight from the latest NJ report: what each RM's book looks like today, how it
 // was built (SIP start dates, client start dates) and how RMs compare. One report is enough for all of it.
 const db = require('../../db/pool');
@@ -140,7 +141,7 @@ async function leaderboard() {
             sb.debits, sb.bounced, CASE WHEN sb.debits > 0 THEN round(100.0 * sb.bounced / sb.debits, 2) END AS bounce_rate
        FROM users u JOIN book ON book.uid = u.id JOIN crm ON crm.uid = u.id LEFT JOIN branches b ON b.id = u.branch_id
        LEFT JOIN sb ON sb.uid = u.id
-      WHERE u.is_active AND u.role IN ('rm', 'branch_manager')
+      WHERE u.is_active AND u.role IN ${SALES_IN}
       ORDER BY book.aum DESC`,
     [batch?.id || null, fyStart(today), addDays(today, -90), q.start, q.end]);
   return { asOn: batch?.as_on_date || null, salesFy: salesFy(batch?.fy), quarter: q, fyStart: fyStart(today), rows };
