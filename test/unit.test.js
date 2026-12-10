@@ -44,3 +44,25 @@ test('rules: AUM without SIP is a SIP opportunity', () => {
   assert.equal(r.test({ mf_aum: 5_00_000, live_sip: 0 }, { asOn: '2026-12-02' }), true);
   assert.equal(r.test({ mf_aum: 5_00_000, live_sip: 1000 }, { asOn: '2026-12-02' }), false);
 });
+
+test('sip report: pending debits are not bounces; reason read from a "Remarks" column', () => {
+  const XLSX = require('xlsx');
+  const sip = require('../src/modules/sips/parser');
+  const head = ['Sr No.', 'NJ Trxn ID', 'Transaction Date', 'Trxn Type', 'Investor', 'Scheme', 'Investment Amt', 'Bank Name', 'Trxn Status', 'Actual Status', 'Remarks'];
+  const rows = [
+    [1, '101', '09/12/2026', 'Purchase(SIP)', 'A', 'X Fund - Gr', '2,000.00', 'HDFC Bank', 'PROCESSED', 'Processed', '-'],
+    [2, '102', '09/12/2026', 'Purchase(SIP)', 'B', 'Y Fund - Gr', '3,000.00', 'HDFC Bank', 'PENDING', 'Pending', '-'],
+    [3, '103', '09/12/2026', 'Purchase(SIP)', 'C', 'Z Fund - Gr', '5,000.00', 'SBI', 'CANCELED', 'Cancelled', 'BALANCE INSUFFICIENT'],
+    [4, '104', '09/12/2026', 'Purchase(SIP)', 'D', 'Defence Fund - Gr', '60,000.00', 'SBI', 'REJECTED', 'Rejected', 'Rejected by RTA due to Aadhar-EKYC Investment amount exceeds Rs.50000/'],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([['Stock Exchange Transaction Report'], ['Purchase Transactions'], head, ...rows]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'S');
+  const out = sip.parse(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  assert.deepEqual(out.errors, []);
+  assert.equal(out.rows.length, 3, 'the pending debit is left out');
+  assert.match(out.warnings[0], /1 transaction is still pending/);
+  const by = Object.fromEntries(out.rows.map((r) => [r.nj_trxn_id, r]));
+  assert.equal(by['101'].status, 'processed');
+  assert.equal(by['103'].reason_group, 'Low balance');
+  assert.equal(by['104'].reason_group, 'Investment limit');
+});
