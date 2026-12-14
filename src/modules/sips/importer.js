@@ -9,6 +9,7 @@ const { audit } = require('../../lib/audit');
 const { notFound, conflict } = require('../../lib/errors');
 const { todayIST, addDays } = require('../../lib/dates');
 const { norm } = require('../../lib/text');
+const milestones = require('../milestones/service');
 
 const inr = (n) => (n >= 1e5 ? `₹${(n / 1e5).toFixed(2)} L` : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
@@ -51,7 +52,7 @@ async function stage({ buffer, fileName }, ctx) {
   if (known.length) warnings.push(`${known.length} transaction(s) were in an earlier report and will be skipped.`);
   if (unmatched.length) warnings.push(`${unmatched.length} transaction(s) could not be matched to a client (no UCC or name match). They are kept and show as unassigned.`);
   const status = parsed.errors.length ? 'rejected' : 'validated';
-  if (status === 'rejected') return { status, errors: parsed.errors, warnings, summary };
+  if (status === 'rejected') return { status, kind: 'sip_report', fileName, errors: parsed.errors, warnings, summary };
   const { rows: [b] } = await db.query(
     `INSERT INTO sip_batches (file_name, file_hash, period_from, period_to, status, summary, staged_rows, uploaded_by)
      VALUES ($1,$2,$3,$4,'validated',$5,$6,$7) RETURNING id, status, uploaded_at`,
@@ -149,6 +150,7 @@ async function revert(id, ctx) {
     const { rows: [latest] } = await c.query(`SELECT id FROM sip_batches WHERE status = 'committed' ORDER BY committed_at DESC LIMIT 1`);
     if (!latest || latest.id !== id) throw conflict('Only the most recent SIP report can be reverted');
     await c.query('DELETE FROM sip_txns WHERE batch_id = $1', [id]);
+    await milestones.undo(c, `sip:${id}`);
     await c.query(
       `UPDATE opportunities SET status = 'expired', closed_at = now(), closed_reason = 'SIP report reverted', system_closed = true, updated_at = now()
         WHERE source_ref = $1 AND status = 'open' AND first_action_at IS NULL`, [`sip:${id}`]);

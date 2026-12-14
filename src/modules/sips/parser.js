@@ -52,7 +52,7 @@ function parse(buffer) {
     if (k === 'reason') return reasonCol === undefined ? null : line[reasonCol];
     return col[key(COLS[k])] === undefined ? null : line[col[key(COLS[k])]];
   };
-  let pending = 0;
+  let pending = 0; let repeats = 0;
 
   const rows = []; const seen = new Set();
   for (let r = h + 1; r < grid.length; r++) {
@@ -61,7 +61,7 @@ function parse(buffer) {
     const id = String(get(line, 'trxnId') ?? '').trim();
     if (!/^\d+$/.test(id)) continue; // footer notes ("1. Switch In …") and blank lines
     const excelRow = r + 1;
-    if (seen.has(id)) { errors.push(`Row ${excelRow}: transaction ${id} appears twice`); continue; }
+    if (seen.has(id)) { repeats += 1; continue; } // NJ sometimes lists a transaction twice: keep the first
     seen.add(id);
     const txnDate = parseDMY(get(line, 'txnDate'));
     if (!txnDate) { errors.push(`Row ${excelRow}: transaction date is not a date`); continue; }
@@ -83,8 +83,13 @@ function parse(buffer) {
       reason: status === 'cancelled' ? reason : null, reason_group: status === 'cancelled' ? groupReason(reason) || 'Other' : null,
     });
   }
-  if (pending) warnings.push(`${pending} transaction${pending === 1 ? ' is' : 's are'} still pending in this report — not counted as bounced or processed.`);
-  if (!rows.length) errors.push('No transactions found');
+  if (pending && rows.length) warnings.push(`${pending} transaction${pending === 1 ? ' is' : 's are'} still pending in this report — not counted as bounced or processed.`);
+  if (repeats) warnings.push(`${repeats} transaction${repeats === 1 ? ' was' : 's were'} listed twice in the file — counted once.`);
+  if (!rows.length) {
+    errors.push(pending
+      ? `All ${pending} transactions in this report are still pending, so there is nothing to load yet. Download the report again from NJ once the debits show as processed or bounced (usually 2–3 days after the debit date).`
+      : 'No transactions found. Check that this is the NJ SIP report (sipbounce_….xls) with the transaction rows in it.');
+  }
   const dates = rows.map((x) => x.txn_date).sort();
   return { rows, errors: errors.slice(0, 200), warnings, from: dates[0] || null, to: dates.at(-1) || null };
 }
