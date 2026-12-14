@@ -1,7 +1,8 @@
 // One post in the feed: author, text, an event or meeting block with RSVPs, reactions and comments.
+// Milestones are posted by Sangam itself: they show the person celebrated instead of an author.
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { CalendarDays, Handshake, MapPin, Pin, Trash2, Trophy } from 'lucide-react';
+import { Award, CalendarDays, Handshake, MapPin, Pin, Trash2, Trophy } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, roleName } from '../../lib/formatters';
@@ -25,6 +26,18 @@ function Rsvp({ p, onChange }) {
       <div className="fd-rsvp-who small">
         {going.length > 0 ? <><Faces people={going} /> <b>{going.length}</b> {meeting ? (going.length === 1 ? 'can join' : 'can join') : 'going'}</> : <span className="muted">{meeting ? (mine ? 'No one has offered to join yet' : 'Be the first to offer') : 'No replies yet'}</span>}
         {maybe.length > 0 && <span className="muted"> · {maybe.length} maybe</span>}
+      </div>
+    </div>
+  );
+}
+
+function Milestone({ p }) {
+  return (
+    <div className="fd-ms">
+      {p.subject ? <Avatar name={p.subject} size={46} /> : <span className="fd-ms-firm"><Trophy /></span>}
+      <div className="fd-ms-txt">
+        <div className="fd-ms-t">{p.title}</div>
+        {p.body && <div className="fd-ms-b">{p.body}</div>}
       </div>
     </div>
   );
@@ -67,14 +80,15 @@ export default function PostCard({ p, onChange }) {
   };
   const pin = async () => { try { await api.post(`/api/feed/${p.id}/pin`, { pinned: !p.pinned }); onChange(); } catch (e) { toast.error(e.message); } };
   const d = timed ? dayBox(p.starts_at) : null;
+  const auto = !p.author_id;
 
   return (
     <article className={`fd-card fd-post k-${p.kind}${p.pinned ? ' pinned' : ''}`} id={p.id}>
       <header className="fd-hd">
-        <Avatar name={p.author} />
-        <div className="fd-who"><b>{p.author}</b><div className="small muted">{roleName(p.author_role)} · {ago(p.created_at)}</div></div>
+        {auto ? <img className="fd-av fd-av-app" src="/favicon.svg" alt="" width={36} height={36} /> : <Avatar name={p.author} />}
+        <div className="fd-who"><b>{auto ? 'Sangam' : p.author}</b><div className="small muted">{auto ? 'Milestone' : roleName(p.author_role)} · {ago(p.created_at)}</div></div>
         {p.pinned && <span className="fd-tag pin"><Pin />Pinned</span>}
-        {p.kind === 'win' && <span className="fd-tag win"><Trophy />Win</span>}
+        {p.kind === 'win' && (auto ? <span className="fd-tag win"><Award />Milestone</span> : <span className="fd-tag win"><Trophy />Win</span>)}
         {p.kind === 'event' && <span className="fd-tag ev"><CalendarDays />Event</span>}
         {p.kind === 'client_meeting' && <span className="fd-tag cm"><Handshake />Client meeting</span>}
         {(mod || p.author_id === user.id) && (
@@ -92,7 +106,7 @@ export default function PostCard({ p, onChange }) {
             {p.client_name && <div className="small">With <b>{p.client_name}</b></div>}
           </div>
         </div>)}
-      {p.body && <p className="fd-body">{p.body}</p>}
+      {auto ? <Milestone p={p} /> : p.body && <p className="fd-body">{p.body}</p>}
       {timed && <Rsvp p={p} onChange={onChange} />}
       <div className="fd-react">
         {REACTIONS.map(([k, e]) => (
