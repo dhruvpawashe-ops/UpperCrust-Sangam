@@ -878,3 +878,81 @@ test('team feed: posts, wins, events with RSVPs and alerts, client meetings, rea
   assert.ok(!(await call('manoj', 'GET', '/api/feed')).rows.some((p) => p.id === win.id));
   assert.equal((await call('manoj', 'POST', '/api/feed', { kind: 'event', title: 'No time' }, { raw: true })).status, 400, 'events need a time');
 });
+
+test('milestones: posted once after an upload, removed on undo, birthdays and anniversaries each morning', { skip }, async () => {
+  const milestones = require('../src/modules/milestones/service');
+  const q = (sql, p) => db.query(sql, p).then((r) => r.rows);
+  const [L] = await q(`SELECT * FROM sangam.import_batches WHERE status = 'committed' ORDER BY as_on_date DESC, committed_at DESC LIMIT 1`);
+  // The RM with the biggest book in the latest report is the one whose milestone we stage.
+  const [top] = await q(`SELECT s.owner_user_id AS id, sum(s.total_aum)::float AS aum FROM sangam.investor_snapshots s
+     JOIN sangam.users u ON u.id = s.owner_user_id AND u.is_active WHERE s.batch_id = $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 1`, [L.id]);
+  const [firm] = await q('SELECT sum(total_aum)::float AS aum FROM sangam.investor_snapshots WHERE batch_id = $1', [L.id]);
+
+  // Settings: leadership only; marks set just above today's figures.
+  assert.equal((await call('manoj', 'GET', '/api/milestones/rules', undefined, { raw: true })).status, 403);
+  await call('admin', 'PATCH', '/api/milestones/rules/rm_aum', { steps: [Math.floor(top.aum) + 1_00_000, Math.floor(top.aum) + 5_00_000] });
+  await call('admin', 'PATCH', '/api/milestones/rules/firm_aum', { steps: [Math.floor(firm.aum) + 1_00_000] });
+  assert.equal((await call('admin', 'PATCH', '/api/milestones/rules/rm_aum', { steps: ['x'] }, { raw: true })).status, 400);
+
+  // A "next" report: same as the latest, with ₹10 L more for that RM and one ₹40k new SIP.
+  const [nb] = await q(
+    `INSERT INTO sangam.import_batches (file_name, file_hash, as_on_date, fy, status, row_count, summary, warnings, errors, uploaded_by, source, committed_at)
+     SELECT 'next.xlsx', md5(random()::text), as_on_date + 7, fy, 'committed', row_count, '{}', '[]', '[]', uploaded_by, source, now()
+       FROM sangam.import_batches WHERE id = $1 RETURNING id`, [L.id]);
+  const cols = (await q(`SELECT string_agg(column_name, ', ') AS c FROM information_schema.columns
+     WHERE table_schema = 'sangam' AND table_name = 'investor_snapshots' AND column_name NOT IN ('batch_id','as_on_date','id')`))[0].c;
+  await db.query(`INSERT INTO sangam.investor_snapshots (batch_id, as_on_date, ${cols}) SELECT $1, as_on_date + 7, ${cols}
+     FROM sangam.investor_snapshots WHERE batch_id = $2`, [nb.id, L.id]);
+  const [inv] = await q(`SELECT investor_id FROM sangam.investor_snapshots WHERE batch_id = $1 AND owner_user_id = $2 ORDER BY total_aum DESC LIMIT 1`, [nb.id, top.id]);
+  await db.query('UPDATE sangam.investor_snapshots SET total_aum = total_aum + 1000000 WHERE batch_id = $1 AND investor_id = $2', [nb.id, inv.investor_id]);
+  await db.query(`INSERT INTO sangam.investor_events (investor_id, batch_id, event_type, old_value, new_value, amount) VALUES ($1,$2,'sip_started','0','40000',40000)`,
+    [inv.investor_id, nb.id]);
+
+  const r1 = await milestones.afterNjCommit(nb.id);
+  const posts = async () => q(`SELECT milestone, title, subject_id FROM sangam.feed_posts WHERE source_ref = $1 AND deleted_at IS NULL ORDER BY milestone`, [`nj:${nb.id}`]);
+  const got = await posts();
+  assert.deepEqual(got.map((p) => p.milestone), ['big_sip', 'firm_aum', 'rm_aum'], JSON.stringify(r1));
+  assert.match(got.find((p) => p.milestone === 'rm_aum').title, /crossed ₹[\d.]+ (Cr|L) AUM/);
+  assert.match(got.find((p) => p.milestone === 'big_sip').title, /brought in a ₹40k monthly SIP/);
+  assert.equal((await q(`SELECT count(*)::int AS n FROM sangam.milestones_hit WHERE rule = 'rm_aum' AND source_ref = $1`, [`nj:${nb.id}`]))[0].n, 2, 'both marks recorded, one post');
+  assert.equal((await milestones.afterNjCommit(nb.id)).posts, 0, 'never posted twice');
+
+  // The feed shows Sangam as the author and the person it celebrates; only leadership can remove it.
+  const mp = (await call('manoj', 'GET', '/api/feed?kind=win')).rows.find((p) => p.milestone === 'rm_aum');
+  assert.ok(mp && mp.author_id === null && mp.subject_id === top.id && mp.author === null);
+  assert.equal((await call('manoj', 'DELETE', `/api/feed/${mp.id}`, undefined, { raw: true })).status, 403);
+
+  // Undoing the upload removes its posts; a corrected upload can earn them again.
+  await db.tx((c) => milestones.undo(c, `nj:${nb.id}`));
+  assert.equal((await posts()).length, 0);
+  assert.equal((await milestones.afterNjCommit(nb.id)).posts, 3);
+
+  // Morning: birthday and work anniversary from Settings → People, once a day.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  await call('admin', 'PATCH', `/api/org/users/${users.dhaval.id}`, { birthDate: `1994${today.slice(4)}`, joinedOn: `${Number(today.slice(0, 4)) - 3}${today.slice(4)}` });
+  assert.equal((await call('admin', 'GET', '/api/org/users')).find((u) => u.id === users.dhaval.id).birth_date, `1994${today.slice(4)}`);
+  const d0 = (await call('dhaval', 'GET', '/api/notifications')).items.length;
+  const r2 = await milestones.daily(today);
+  assert.equal(r2.birthdays, 1); assert.equal(r2.anniversaries, 1);
+  assert.equal((await milestones.daily(today)).birthdays, 0, 'one birthday post a year');
+  const bday = (await call('manoj', 'GET', '/api/feed')).rows.find((p) => p.milestone === 'birthday');
+  assert.equal(bday.title, 'Happy birthday, dhaval! 🎂');
+  assert.ok((await call('manoj', 'GET', '/api/feed')).rows.some((p) => p.milestone === 'work_anniversary' && /completes 3 years/.test(p.title)));
+  assert.ok((await call('dhaval', 'GET', '/api/notifications')).items.length > d0, 'the person is told');
+  const n1 = (await call('dhaval', 'GET', '/api/notifications')).items.length;
+  await call('manoj', 'POST', `/api/feed/${bday.id}/comments`, { body: 'Happy birthday!' });
+  assert.equal((await call('dhaval', 'GET', '/api/notifications')).items.length, n1 + 1, 'wishes reach the birthday person');
+
+  // Switched off → nothing posted.
+  await call('admin', 'PATCH', '/api/milestones/rules/birthday', { enabled: false });
+  await db.query("DELETE FROM sangam.milestones_hit WHERE rule = 'birthday'");
+  assert.equal((await milestones.daily(today)).birthdays, 0);
+  const rules = await call('admin', 'GET', '/api/milestones/rules');
+  assert.equal(rules.find((r) => r.code === 'birthday').enabled, false);
+
+  // Leave the database as it was.
+  await db.tx((c) => milestones.undo(c, `nj:${nb.id}`));
+  await db.query('DELETE FROM sangam.investor_events WHERE batch_id = $1', [nb.id]);
+  await db.query('DELETE FROM sangam.investor_snapshots WHERE batch_id = $1', [nb.id]);
+  await db.query(`UPDATE sangam.import_batches SET status = 'reverted' WHERE id = $1`, [nb.id]);
+});
