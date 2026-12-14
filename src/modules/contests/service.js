@@ -9,6 +9,7 @@ const { audit } = require('../../lib/audit');
 const { badRequest, notFound, conflict } = require('../../lib/errors');
 const { todayIST, fyStart } = require('../../lib/dates');
 const { contestMetrics } = require('../../config/business');
+const milestones = require('../milestones/service');
 
 const VIEW_ALL = ['admin', 'head', 'management'];
 
@@ -127,6 +128,7 @@ async function finish(id, actor, ctx = {}) {
       [id, JSON.stringify(board), todayIST()]);
     const winners = board.rows.filter((r) => r.rank === 1);
     const who = winners.map((w) => w.full_name).join(', ') || 'no one';
+    await milestones.contestWon(c, k, winners);
     for (const r of board.rows) {
       await notify(c, { userId: r.id, type: 'contest', link: `/contests/${id}`, dedupeKey: `contest-end:${id}`,
         title: `${k.title} has ended`, body: r.rank === 1 ? 'You won! 🏆' : `Winner: ${who}. You finished #${r.rank ?? '—'}.` });
