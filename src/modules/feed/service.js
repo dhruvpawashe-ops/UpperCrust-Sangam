@@ -1,5 +1,6 @@
 'use strict';
 // Team feed: anyone posts news, wins, firm events (with RSVPs) and client meetings others can join.
+// Sangam itself posts milestones (author_id NULL, subject_id = the person celebrated); see modules/milestones.
 // Reactions and comments on every post. Firm events notify everyone; the rest just appear in the feed.
 const db = require('../../db/pool');
 const notify = require('../notifications/service');
@@ -17,7 +18,7 @@ async function list(user, { before, kind } = {}) {
   if (before) { params.push(before); w.push(`p.created_at < $${params.length}`); }
   const { rows } = await db.query(
     `SELECT p.id, p.kind, p.body, p.title, p.starts_at, p.place, p.client_name, p.pinned, p.created_at, p.author_id,
-            a.full_name AS author, a.role AS author_role,
+            a.full_name AS author, a.role AS author_role, p.milestone, p.subject_id, sj.full_name AS subject,
             coalesce((SELECT json_object_agg(x.reaction, x.n) FROM (SELECT reaction, count(*)::int AS n FROM feed_reactions r
                        WHERE r.post_id = p.id GROUP BY reaction) x), '{}') AS reactions,
             coalesce((SELECT json_agg(r.reaction) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id = $1), '[]') AS mine,
@@ -28,7 +29,7 @@ async function list(user, { before, kind } = {}) {
             coalesce((SELECT json_agg(c ORDER BY c.created_at) FROM (
                SELECT c.id, c.body, c.created_at, c.author_id, u.full_name AS author FROM feed_comments c JOIN users u ON u.id = c.author_id
                 WHERE c.post_id = p.id AND c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT 3) c), '[]') AS comments
-       FROM feed_posts p JOIN users a ON a.id = p.author_id
+       FROM feed_posts p LEFT JOIN users a ON a.id = p.author_id LEFT JOIN users sj ON sj.id = p.subject_id
       WHERE ${w.join(' AND ')}
       ORDER BY ${before ? '' : 'p.pinned DESC,'} p.created_at DESC LIMIT ${PAGE}`, params);
   return { rows, more: rows.length === PAGE };
@@ -40,7 +41,7 @@ async function upcoming(user, days = 14) {
     `SELECT p.id, p.kind, p.title, p.starts_at, p.place, p.client_name, a.full_name AS author,
             (SELECT count(*)::int FROM feed_rsvps v WHERE v.post_id = p.id AND v.answer = 'going') AS going,
             (SELECT v.answer FROM feed_rsvps v WHERE v.post_id = p.id AND v.user_id = $1) AS my_rsvp
-       FROM feed_posts p JOIN users a ON a.id = p.author_id
+       FROM feed_posts p LEFT JOIN users a ON a.id = p.author_id
       WHERE p.deleted_at IS NULL AND p.starts_at IS NOT NULL
         AND p.starts_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'
         AND p.starts_at < now() + make_interval(days => $2::int)
@@ -110,8 +111,10 @@ async function rsvp(user, id, answer) {
 async function comment(user, id, body) {
   const p = await load(id);
   const { rows: [c] } = await db.query('INSERT INTO feed_comments (post_id, author_id, body) VALUES ($1,$2,$3) RETURNING id', [id, user.id, body]);
-  if (p.author_id !== user.id) {
-    await notify.notify(db, { userId: p.author_id, type: 'feed_comment', title: `${user.full_name} commented on your post`,
+  // Comments on a milestone go to the person it celebrates; on any other post, to its author.
+  const to = p.author_id || p.subject_id;
+  if (to && to !== user.id) {
+    await notify.notify(db, { userId: to, type: 'feed_comment', title: `${user.full_name} commented on ${p.author_id ? 'your post' : 'your milestone'}`,
       body: body.slice(0, 120), link: `/feed#${id}` });
   }
   return c.id;
