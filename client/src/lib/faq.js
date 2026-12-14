@@ -11,10 +11,14 @@ export const FAQ = [
   ] },
   { cat: 'Team feed', who: 'all', items: [
     ['What is the Team feed?', 'One place for the whole firm: news, wins, events and client meetings. Everyone can post, react and comment.', ['Open Team feed', '/feed']],
-    ['How do I invite everyone to a meeting?', 'Team feed → Event. Add a title, time and place. Everyone gets an alert and taps Going, Maybe or Can’t make it — you see who is coming.'],
+    ['How do I invite everyone to a meeting?', 'Team feed → Event. Add a title, time and place. Everyone gets an alert and taps Going, Maybe or Can’t go — you see who is coming.'],
     ['Can a colleague join my client meeting?', 'Yes. Post it as a Client meeting with the time and client. Anyone free taps “I can join” and you get an alert.'],
     ['Where do I see what’s coming up?', '“Coming up” on the Team feed lists events and client meetings for the next two weeks. Today also shows anything happening today.'],
     ['Can I delete or pin a post?', 'You can remove your own posts. Leadership can remove any post and pin important ones to the top.'],
+    ['Why did Sangam post about me?', 'Sangam posts milestones by itself: crossing an AUM or SIP-book mark, a big new SIP, investment or client, hitting a monthly target, winning a contest, a clean SIP month, meeting every client in a quarter, and birthdays and work anniversaries. You get an alert when it happens.'],
+    ['When do milestone posts appear?', 'Right after the admin uploads a client report (business milestones and targets), and at 9 am each day (birthdays, anniversaries, targets, clean SIP months, reviews). Each milestone is posted only once, and if an upload is undone its posts are removed too.'],
+    ['Do milestone posts show client names?', 'No. They show the amount and the RM, never the client.'],
+    ['Can we change the amounts or switch a milestone off?', 'Yes — the admin can, in Settings → Milestones.'],
   ] },
   { cat: 'Clients and data', who: 'all', items: [
     ['Where does client data come from?', 'From the NJ Investor List, uploaded every month by the admin. AUM, live SIP, RM, birthdays and contact details refresh with each upload. Anything you type yourself (a corrected mobile, notes, other products) is never overwritten.'],
