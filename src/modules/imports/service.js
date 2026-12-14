@@ -15,6 +15,7 @@ const diff = require('./diff');
 const engine = require('../opportunities/engine');
 const rmlink = require('../org/rmlink');
 const notify = require('../notifications/service');
+const milestones = require('../milestones/service');
 const { METRICS } = require('./fields');
 const { audit } = require('../../lib/audit');
 const { norm } = require('../../lib/text');
@@ -315,6 +316,8 @@ async function commit(batchId, ctx) {
   });
 
   await notify.importDigest(result).catch((e) => console.error('[import] digest failed', e.message));
+  // Milestones never block an upload: a failure here is logged and the upload stands.
+  result.milestones = await milestones.afterNjCommit(batchId).catch((e) => { console.error('[import] milestones failed', e.message); return null; });
   return result;
 }
 
@@ -396,6 +399,7 @@ async function revert(batchId, ctx) {
               closed_at = NULL, closed_reason = NULL, system_closed = false, closed_batch = NULL, updated_at = now()
         WHERE closed_batch = $1`, [batchId]);
 
+    await milestones.undo(c, `nj:${batchId}`);
     await c.query('DELETE FROM investor_events WHERE batch_id = $1', [batchId]);
     await c.query('DELETE FROM investor_snapshots WHERE batch_id = $1', [batchId]);
     await audit(c, { ...ctx, action: 'import_reverted', entity: 'import_batch', entityId: batchId,
