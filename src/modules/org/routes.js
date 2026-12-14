@@ -37,6 +37,8 @@ const userBase = {
   managerId: uuid.nullable().optional(),
   arn: text(30).nullable().optional(),
   euin: text(30).nullable().optional(),
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  joinedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 };
 
 router.get('/users', adminOnly, ah(async (req, res) => {
