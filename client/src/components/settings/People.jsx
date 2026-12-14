@@ -15,11 +15,12 @@ const temp = () => `Sangam${Math.random().toString(36).slice(2, 6)}${Math.floor(
 
 function UserModal({ user, branches, managers, onClose, onSaved }) {
   const [f, setF] = useState({ username: '', fullName: user?.full_name || '', role: user?.role || 'rm', branchId: user?.branch_id ? String(user.branch_id) : '',
-    managerId: user?.manager_id || '', email: user?.email || '', phone: user?.phone || '', arn: user?.arn || '', euin: user?.euin || '', tempPassword: temp() });
+    managerId: user?.manager_id || '', email: user?.email || '', phone: user?.phone || '', arn: user?.arn || '', euin: user?.euin || '', birthDate: user?.birth_date || '', joinedOn: user?.joined_on || '', tempPassword: temp() });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const save = async () => {
     const body = { fullName: f.fullName.trim(), role: f.role, branchId: f.branchId ? Number(f.branchId) : null, managerId: f.managerId || null,
-      email: f.email || null, phone: f.phone || null, arn: f.arn || null, euin: f.euin || null };
+      email: f.email || null, phone: f.phone || null, arn: f.arn || null, euin: f.euin || null,
+      birthDate: f.birthDate || null, joinedOn: f.joinedOn || null };
     try {
       if (user) await api.patch(`/api/org/users/${user.id}`, body);
       else await api.post('/api/org/users', { ...body, username: f.username.trim(), tempPassword: f.tempPassword });
@@ -39,6 +40,8 @@ function UserModal({ user, branches, managers, onClose, onSaved }) {
         <Field label="Phone"><input type="text" value={f.phone} onChange={set('phone')} /></Field>
         <Field label="ARN"><input type="text" value={f.arn} onChange={set('arn')} /></Field>
         <Field label="EUIN"><input type="text" value={f.euin} onChange={set('euin')} /></Field>
+        <Field label="Birthday" hint="For the birthday post on the team feed. The year is never shown."><input type="date" value={f.birthDate} onChange={set('birthDate')} /></Field>
+        <Field label="Joined UpperCrust on" hint="For work anniversary posts."><input type="date" value={f.joinedOn} onChange={set('joinedOn')} /></Field>
         {!user && <Field label="Temporary password" hint="Share it privately; they must change it at first sign-in."><input type="text" value={f.tempPassword} onChange={set('tempPassword')} /></Field>}
       </div>
     </Modal>
