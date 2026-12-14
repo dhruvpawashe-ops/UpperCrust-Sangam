@@ -6,7 +6,27 @@ import DataTable from '../ui/DataTable';
 import { api } from '../../lib/api';
 import { fc, fdate, num } from '../../lib/formatters';
 
+// A file Sangam could not read: say why, and let them pick another.
+function Rejected({ batch, onDone }) {
+  const errs = batch.errors || [];
+  return (
+    <div className="panel" style={{ borderColor: 'var(--red)' }}>
+      <div className="panel-t">This SIP report can’t be loaded{batch.fileName ? ` · ${batch.fileName}` : ''}</div>
+      <div className="panel-sub">Nothing was saved. Fix the file in Excel, or download it again from NJ, and upload it again.</div>
+      {errs.slice(0, 20).map((e) => <div key={e} className="notice red">{e}</div>)}
+      {errs.length > 20 && <div className="small muted">…and {num(errs.length - 20)} more problems like these.</div>}
+      {(batch.warnings || []).map((w) => <div key={w} className="notice">{w}</div>)}
+      <div className="row" style={{ marginTop: 12 }}><button type="button" className="btn btn-gold" onClick={onDone}>Upload another file</button></div>
+    </div>
+  );
+}
+
 export default function SipPreview({ batch, onDone }) {
+  if (batch.status === 'rejected') return <Rejected batch={batch} onDone={onDone} />;
+  return <Review batch={batch} onDone={onDone} />;
+}
+
+function Review({ batch, onDone }) {
   const s = batch.summary;
   const [busy, setBusy] = useState(false);
   const act = async (what) => {
