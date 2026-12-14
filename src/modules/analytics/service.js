@@ -1,4 +1,5 @@
 'use strict';
+const { SALES_IN } = require('../../middleware/rbac');
 // Read-only dashboards. Every query is scoped to what the caller may see.
 const db = require('../../db/pool');
 const { scopeFilter } = require('../../middleware/rbac');
@@ -89,7 +90,7 @@ async function changes(user, { limit = 100 }) {
 async function leaderboard(user) {
   const quarter = fyQuarter(todayIST());
   const params = [quarter.code];
-  let where = `u.is_active AND u.role IN ('rm','branch_manager')`;
+  let where = `u.is_active AND u.role IN ${SALES_IN}`;
   if (user.role === 'branch_manager') { params.push(user.branch_id); where += ` AND u.branch_id = $${params.length}`; }
   const { rows } = await db.query(
     `WITH book AS (
