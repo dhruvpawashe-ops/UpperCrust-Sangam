@@ -5,6 +5,7 @@ const db = require('../db/pool');
 const { notify, toRoles } = require('../modules/notifications/service');
 const engine = require('../modules/opportunities/engine');
 const contests = require('../modules/contests/service');
+const milestones = require('../modules/milestones/service');
 const B = require('../config/business');
 const { todayIST, fyQuarter, addDays } = require('../lib/dates');
 
@@ -141,4 +142,7 @@ async function quarterlyCoverageReminder() {
 // Daily: close contests whose end date has passed and announce winners.
 const closeContests = () => contests.closeEnded();
 
-module.exports = { closeContests, quarterlyCoverageReminder, ticketSla, autoCloseTickets, overdueTasks, dailyEngine, expireStaleAlerts, dailyDigest };
+// Daily at 9 am: birthdays, anniversaries and the other morning milestones for the team feed.
+const milestonesDaily = () => milestones.daily();
+
+module.exports = { milestonesDaily, closeContests, quarterlyCoverageReminder, ticketSla, autoCloseTickets, overdueTasks, dailyEngine, expireStaleAlerts, dailyDigest };

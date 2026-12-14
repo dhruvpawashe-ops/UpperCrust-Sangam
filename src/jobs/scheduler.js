@@ -13,6 +13,7 @@ const SCHEDULE = [
   { name: 'dailyDigest',       dailyAtIST: '08:45' },
   { name: 'quarterlyCoverageReminder', dailyAtIST: '09:15' },
   { name: 'closeContests',     dailyAtIST: '00:20' },
+  { name: 'milestonesDaily',   dailyAtIST: '09:00' },
 ];
 
 const LOCK_BASE = 7_302_000;
