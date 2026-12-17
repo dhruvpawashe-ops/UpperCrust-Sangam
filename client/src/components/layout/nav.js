@@ -18,6 +18,7 @@ export const NAV = [
     { label: 'Tickets', icon: Ticket, href: '/requests', hint: 'Tickets to operations or colleagues', badge: 'tickets' },
     { label: 'SIPs', icon: Repeat, href: '/sips', perm: ['sales.work', 'analytics.team'], hint: 'Bounces, closed SIPs, debit calendar' },
     { label: 'To-do', icon: ListChecks, href: '/todo', perm: 'sales.work', hint: 'Suggested calls and your tasks' },
+    { label: 'My to-do', icon: ListChecks, href: '/my-todo', onlyFor: ['ops_manager', 'ops_executive'], hint: 'Tasks you’ve been given, by anyone' },
     { label: 'Quarterly reviews', icon: CalendarCheck, href: '/reviews', perm: 'sales.work', hint: 'Meet every client each quarter' },
     { label: 'Leads', icon: Sparkles, href: '/leads', perm: 'sales.work', hint: 'New prospects' },
   ] },
