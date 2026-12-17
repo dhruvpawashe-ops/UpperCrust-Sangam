@@ -956,3 +956,48 @@ test('milestones: posted once after an upload, removed on undo, birthdays and an
   await db.query('DELETE FROM sangam.investor_snapshots WHERE batch_id = $1', [nb.id]);
   await db.query(`UPDATE sangam.import_batches SET status = 'reverted' WHERE id = $1`, [nb.id]);
 });
+
+test('ops to-do: note a task given verbally, move it along, the giver is told, the ops manager sees the team', { skip }, async () => {
+  const unread = async (who) => (await call(who, 'GET', '/api/notifications')).items.filter((n) => !n.is_read);
+  const tomorrow = new Date(Date.now() + 86400e3).toISOString();
+  const before = (await unread('dhaval')).length;
+  const t = await call('ops1', 'POST', '/api/tasks', { title: 'Update nominee for Shah folio', dueAt: tomorrow, givenBy: users.dhaval.id });
+  const other = await call('ops1', 'POST', '/api/tasks', { title: 'Courier cheque to CAMS', dueAt: tomorrow, givenByName: 'Mr Mehta (client)', givenOn: '2026-12-15' });
+  assert.equal((await unread('dhaval')).length, before + 1, 'the giver hears it was noted');
+  assert.match((await unread('dhaval'))[0].title, /ops1 noted down your task/);
+
+  const mine = await call('ops1', 'GET', '/api/tasks?view=mine');
+  const row = mine.find((x) => x.id === t.id);
+  assert.equal(row.given_by_label, 'dhaval');
+  assert.equal(mine.find((x) => x.id === other.id).given_by_label, 'Mr Mehta (client)');
+  assert.equal(mine.find((x) => x.id === other.id).given_on, '2026-12-15');
+
+  // Progress starts the task; waiting and notes are logged.
+  const p = await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { progress: 40 });
+  assert.equal(p.status, 'in_progress');
+  await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { waitingOn: 'client signature' });
+  await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { note: 'Form sent to the client' });
+  const d = await call('ops1', 'GET', `/api/tasks/${t.id}`);
+  assert.equal(d.updates.length, 3);
+  assert.equal(d.waiting_on, 'client signature');
+  assert.equal(d.notes, 1);
+  assert.equal((await call('ops1', 'GET', '/api/tasks?view=mine')).find((x) => x.id === t.id).notes, 1);
+
+  // Only the ops manager and leadership see the whole ops team.
+  assert.equal((await call('ops1', 'GET', '/api/tasks?view=ops', undefined, { raw: true })).status, 403);
+  assert.equal((await call('manoj', 'GET', '/api/tasks?view=ops', undefined, { raw: true })).status, 403);
+  const team = await call('opsmgr', 'GET', '/api/tasks?view=ops');
+  assert.ok(team.some((x) => x.id === t.id && x.assignee === 'ops1'));
+  assert.ok(team.every((x) => ['ops_manager', 'ops_executive'].includes(x.assignee_role)));
+  // The giver sees it in what they handed out.
+  assert.ok((await call('dhaval', 'GET', '/api/tasks?view=delegated')).some((x) => x.id === t.id));
+
+  // Done: 100%, no longer waiting, the giver is told.
+  const n0 = (await unread('dhaval')).length;
+  const done = await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { status: 'done' });
+  assert.equal(done.progress, 100); assert.equal(done.waiting_on, null);
+  assert.equal((await unread('dhaval')).length, n0 + 1);
+  assert.ok((await call('ops1', 'GET', '/api/tasks?view=mine&status=closed')).some((x) => x.id === t.id));
+  assert.equal((await call('ops1', 'GET', '/api/tasks?view=mine&overdue=false')).some((x) => x.id === t.id), false);
+  await call('ops1', 'PATCH', `/api/tasks/${other.id}`, { status: 'cancelled' });
+});
