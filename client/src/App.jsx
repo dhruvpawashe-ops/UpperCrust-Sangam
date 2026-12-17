@@ -17,7 +17,7 @@ const PAGES = {
   ContestDetail: lazy(() => import('./pages/ContestDetail.jsx')), Imports: lazy(() => import('./pages/Imports.jsx')),
   Settings: lazy(() => import('./pages/Settings.jsx')), Account: lazy(() => import('./pages/Account.jsx')),
   Cockpit: lazy(() => import('./pages/hubs/Cockpit.jsx')), ReviewMeeting: lazy(() => import('./pages/ReviewMeeting.jsx')),
-  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), Help: lazy(() => import('./pages/Help.jsx')), Feed: lazy(() => import('./pages/Feed.jsx')), MyTeam: lazy(() => import('./pages/MyTeam.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
+  MeetingDetail: lazy(() => import('./pages/MeetingDetail.jsx')), Help: lazy(() => import('./pages/Help.jsx')), Feed: lazy(() => import('./pages/Feed.jsx')), MyTeam: lazy(() => import('./pages/MyTeam.jsx')), MyTodo: lazy(() => import('./pages/MyTodo.jsx')), NotFound: lazy(() => import('./pages/NotFound.jsx')), WealthCard: lazy(() => import('./pages/WealthCard.jsx')),
 };
 
 // [path, page, permission]
@@ -29,13 +29,19 @@ const ROUTES = [
   ['/cross-sell', 'CrossSell', 'sales.work'], ['/growth', 'Growth', 'sales.work'], ['/sips', 'Sips', ['sales.work', 'analytics.team']], ['/team', 'Team', 'analytics.team'],
   ['/cockpit', 'Cockpit', 'analytics.team'], ['/review/:rmId', 'ReviewMeeting', 'meetings.manage'], ['/meetings/:id', 'MeetingDetail'],
   ['/contests', 'Contests', ['sales.work', 'contests.manage']], ['/contests/:id', 'ContestDetail', ['sales.work', 'contests.manage']],
-  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'], ['/help', 'Help'], ['/feed', 'Feed'], ['/my-team', 'MyTeam', 'team.juniors'],
+  ['/data', 'Imports', ['imports.view', 'imports.manage']], ['/settings', 'Settings', 'users.manage'], ['/account', 'Account'], ['/help', 'Help'], ['/feed', 'Feed'], ['/my-team', 'MyTeam', 'team.juniors'], ['/my-todo', 'MyTodo'],
 ];
 
 // Older addresses (and links inside earlier alerts) keep working.
-const MOVED = [['/actions', '/todo'], ['/tasks', '/todo?tab=tasks'], ['/tickets', '/requests'], ['/operations', '/requests?tab=ops'],
+const MOVED = [['/actions', '/todo'], ['/tickets', '/requests'], ['/operations', '/requests?tab=ops'],
   ['/investors', '/clients'], ['/performance', '/growth'], ['/targets', '/team?tab=targets'], ['/activity', '/team?tab=activity'],
   ['/imports', '/data'], ['/audit', '/settings?tab=audit']];
+// Old task alerts link to /tasks: RMs have tasks in their To-do, ops people in My to-do.
+function TasksHome() {
+  const { can, loading } = useAuth();
+  if (loading) return <Spinner fullPage />;
+  return <Navigate to={can('sales.work') ? '/todo?tab=tasks' : '/my-todo'} replace />;
+}
 function MovedWithId({ to }) { const { id } = useParams(); return <Navigate to={`${to}/${id}`} replace />; }
 
 function Guard({ perm, children }) {
@@ -66,6 +72,7 @@ export default function App() {
           return <Route key={path} path={path} element={<Guard perm={perm}><Page /></Guard>} />;
         })}
         {MOVED.map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
+        <Route path="/tasks" element={<TasksHome />} />
         <Route path="/tickets/:id" element={<MovedWithId to="/requests" />} />
         <Route path="/investors/:id" element={<MovedWithId to="/clients" />} />
         <Route path="*" element={<Guard><PAGES.NotFound /></Guard>} />
