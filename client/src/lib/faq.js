@@ -81,6 +81,10 @@ export const FAQ = [
   { cat: 'Operations', who: 'ops', items: [
     ['Where is my queue?', 'Today shows tickets assigned to you and anything close to its SLA. Tickets has the full list.', ['Open tickets', '/requests']],
     ['When does the SLA clock pause?', 'While a ticket is waiting on the client or the AMC. Move it back to In progress when work resumes.'],
+    ['Someone asked me to do something in person. Where do I note it?', 'In My to-do. Type the task in the box at the top, pick who gave it to you and when it is due, and press Add task. It takes a few seconds.', ['Open My to-do', '/my-todo']],
+    ['How do I show progress on a task?', 'Tap the task. Set it to In progress, slide “How far along”, write what is pending in “Waiting on someone?”, and add updates as you go. Everything is kept in its history.'],
+    ['Does the person who gave me the task know when it is done?', 'Yes, if they are in Sangam. They get an alert when you note the task down and again when you tick it off.'],
+    ['Can the ops manager see everyone’s tasks?', 'Yes. The ops manager can switch My to-do to “Ops team” to see every open task, who has it and what is overdue, and can move a task to someone else.'],
   ] },
   { cat: 'Account and security', who: 'all', items: [
     ['I forgot my password.', 'Ask your admin to reset it. You’ll get a temporary password and set your own the first time you sign in.'],
