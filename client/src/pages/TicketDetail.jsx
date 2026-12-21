@@ -1,5 +1,5 @@
 // One ticket: what's needed, who has it, the conversation, files and history — and the buttons to move it on.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Pencil } from 'lucide-react';
@@ -23,8 +23,13 @@ export default function TicketDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user, can, directory } = useAuth();
-  const { data, reload } = useApi(() => api.get(`/api/tickets/${id}`), [id]);
+  const { data, reload, refresh } = useApi(() => api.get(`/api/tickets/${id}`), [id]);
   const [editing, setEditing] = useState(false);
+  // Keep the chat and status fresh while the page is open and on screen.
+  useEffect(() => {
+    const tick = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
+    return () => clearInterval(tick);
+  }, [refresh]);
   if (!data) return <AppShell title="Ticket"><Spinner /></AppShell>;
   const t = data.ticket;
   const perms = data.can || {};
@@ -56,7 +61,7 @@ export default function TicketDetail() {
             {t.rating && <div className="btn-row" style={{ marginTop: 8 }}><Stars value={t.rating} size={16} /><span className="small muted">{t.rating_note || 'Rated by the raiser'}</span></div>}
             <TicketActions t={t} can={perms} onDone={reload} />
           </div>
-          <TicketConversation t={t} comments={data.comments} people={others} canInternal={can('tickets.work')} onPosted={reload} />
+          <TicketConversation t={t} comments={data.comments} people={others} userId={user.id} canInternal={can('tickets.work')} onPosted={refresh} />
         </div>
         <div className="stack">
           <div className="panel">
