@@ -1001,3 +1001,47 @@ test('ops to-do: note a task given verbally, move it along, the giver is told, t
   assert.equal((await call('ops1', 'GET', '/api/tasks?view=mine&overdue=false')).some((x) => x.id === t.id), false);
   await call('ops1', 'PATCH', `/api/tasks/${other.id}`, { status: 'cancelled' });
 });
+
+test('tickets: account opening and mapping types, files when raising, chat with files and tags', { skip }, async () => {
+  const cats = await call('manoj', 'GET', '/api/tickets/categories');
+  const open = cats.find((c) => c.code === 'account_opening');
+  assert.ok(open && open.audience === 'operations');
+  assert.ok(cats.some((c) => c.code === 'account_mapping' && c.name === 'Account mapping'));
+  const t = await call('manoj', 'POST', '/api/tickets', { categoryId: open.id, subject: 'New account for the Desai family' });
+
+  // Files added while raising the ticket don't send a second round of alerts.
+  const unread = async (who) => (await call(who, 'GET', '/api/notifications')).items.filter((n) => !n.is_read).length;
+  const watcher = (await call('manoj', 'GET', `/api/tickets/${t.id}`)).ticket.assigned_to;
+  const who = Object.keys(users).find((k) => users[k].id === watcher);
+  const before = who ? await unread(who) : 0;
+  const fd = new FormData(); fd.append('file', new Blob(['%PDF-1.4 kyc'], { type: 'application/pdf' }), 'kyc.pdf');
+  await call('manoj', 'POST', `/api/tickets/${t.id}/files?quiet=1`, fd);
+  if (who) assert.equal(await unread(who), before, 'no alert for files sent with a new ticket');
+
+  // Chat: text, a file with a caption, a file alone, a tag.
+  await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, { body: 'PAN attached below' });
+  const m = new FormData();
+  m.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' }), 'pan.png');
+  m.append('body', 'Front side'); m.append('isInternal', 'false'); m.append('mentionIds', JSON.stringify([users.dhaval.id]));
+  await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, m);
+  const alone = new FormData(); alone.append('file', new Blob(['a,b'], { type: 'text/csv' }), 'folios.csv');
+  await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, alone);
+  const empty = await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, { body: '  ' }, { raw: true });
+  assert.equal(empty.status, 400);
+  const bad = new FormData(); bad.append('file', new Blob(['<x>'], { type: 'text/html' }), 'x.html');
+  assert.equal((await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, bad, { raw: true })).status, 400);
+
+  const d = await call('dhaval', 'GET', `/api/tickets/${t.id}`);
+  const chat = d.comments.filter((c) => c.author_id === users.manoj.id);
+  assert.equal(chat.length, 3);
+  assert.equal(chat[1].file_name, 'pan.png'); assert.equal(chat[1].body, 'Front side'); assert.equal(chat[1].file_mime, 'image/png');
+  assert.equal(chat[2].file_name, 'folios.csv'); assert.equal(chat[2].body, '');
+  assert.equal(d.attachments.length, 3, 'chat files are listed with the ticket files');
+  assert.ok(d.watchers.some((w) => w.id === users.dhaval.id), 'tagged people join the ticket');
+  const notes = (await call('dhaval', 'GET', '/api/notifications')).items;
+  assert.ok(notes.some((n) => /tagged you on/.test(n.title) && n.body === 'Front side'));
+  // The tagged colleague can reply, and download the photo.
+  await call('dhaval', 'POST', `/api/tickets/${t.id}/comments`, { body: 'Got it, checking.' });
+  const img = await fetch(`${base}/api/tickets/${t.id}/files/${chat[1].file_id}`, { headers: { Authorization: `Bearer ${tokens.dhaval}` } });
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
+});
