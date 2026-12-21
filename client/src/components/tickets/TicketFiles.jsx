@@ -1,12 +1,11 @@
-// Files on a ticket: forms, cheques, statements, screenshots. Up to 10, 5 MB each.
+// Every file on a ticket, including those sent in the chat: forms, cheques, statements, screenshots. 5 MB each.
 import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FileText, Paperclip, Trash2 } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { fdt } from '../../lib/formatters';
 
-const size = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-const ACCEPT = 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv';
+import { ACCEPT, size, tooBig } from './chat/files';
 
 export default function TicketFiles({ t, files, userId, isManager, onChange }) {
   const input = useRef(null);
@@ -14,7 +13,7 @@ export default function TicketFiles({ t, files, userId, isManager, onChange }) {
   const add = async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
-    if (f.size > 5 * 1048576) return toast.error('Files can be up to 5 MB');
+    if (tooBig(f)) return toast.error('Files can be up to 5 MB');
     const fd = new FormData(); fd.append('file', f);
     setBusy(true);
     try { await api.post(`/api/tickets/${t.id}/files`, fd); toast.success('File added'); onChange(); } catch (err) { toast.error(err.message); } finally { setBusy(false); }
@@ -25,7 +24,7 @@ export default function TicketFiles({ t, files, userId, isManager, onChange }) {
   return (
     <div className="panel">
       <div className="panel-t" style={{ display: 'flex', alignItems: 'center' }}>Files
-        {files.length < 10 && <button className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => input.current.click()}><Paperclip />{busy ? 'Uploading…' : 'Attach'}</button>}
+        {files.length < 30 && <button className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => input.current.click()}><Paperclip />{busy ? 'Uploading…' : 'Attach'}</button>}
         <input ref={input} type="file" accept={ACCEPT} hidden onChange={add} />
       </div>
       {files.length === 0 ? <div className="small muted" style={{ marginTop: 8 }}>No files yet. Attach forms, cheques or screenshots — up to 5 MB each.</div> : (
