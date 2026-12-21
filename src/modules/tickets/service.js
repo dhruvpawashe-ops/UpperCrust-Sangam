@@ -136,8 +136,10 @@ async function detail(user, id) {
   const t = await getVisible(user, id);
   const internalOk = OPS.includes(user.role) || user.role === 'admin';
   const [comments, events, watchers, files] = await Promise.all([
-    db.query(`SELECT cm.id, cm.body, cm.is_internal, cm.created_at, u.full_name AS author, u.role
+    db.query(`SELECT cm.id, cm.body, cm.is_internal, cm.created_at, cm.author_id, u.full_name AS author, u.role,
+                     a.id AS file_id, a.file_name, a.mime AS file_mime, a.size_bytes AS file_size
                 FROM ticket_comments cm JOIN users u ON u.id = cm.author_id
+                LEFT JOIN ticket_attachments a ON a.id = cm.attachment_id AND a.deleted_at IS NULL
                WHERE cm.ticket_id = $1 AND ($2 OR NOT cm.is_internal) ORDER BY cm.created_at`, [id, internalOk]),
     db.query(`SELECT e.event, e.from_status, e.to_status, e.meta, e.created_at, u.full_name AS actor
                 FROM ticket_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.ticket_id = $1 ORDER BY e.id`, [id]),
@@ -242,14 +244,18 @@ async function summary(user) {
   return r;
 }
 
-async function comment(user, id, { body, isInternal, mentionIds = [] }, ctx) {
+// A chat message: text, a file, or both. Everyone on the ticket hears about it once.
+async function comment(user, id, { body = '', isInternal, mentionIds = [], file }, ctx) {
   return db.tx(async (c) => {
     const t = await getVisible(user, id, c);
     const internal = !!isInternal;
     if (internal && !(OPS.includes(user.role) || user.role === 'admin')) throw forbidden('Only operations can add internal notes');
+    if (!body.trim() && !file) throw badRequest('Write a message or attach a file');
+    const a = file ? await insertFile(c, user, t, file) : null;
     const { rows: [cm] } = await c.query(
-      'INSERT INTO ticket_comments (ticket_id, author_id, body, is_internal) VALUES ($1,$2,$3,$4) RETURNING *',
-      [id, user.id, body, internal]);
+      'INSERT INTO ticket_comments (ticket_id, author_id, body, is_internal, attachment_id) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+      [id, user.id, body.trim(), internal, a?.id || null]);
+    body = body.trim() || `📎 ${a.file_name}`;
     if (t.assigned_to === user.id && !t.first_response_at && !internal) {
       await c.query('UPDATE tickets SET first_response_at = now() WHERE id = $1', [id]);
     }
@@ -322,19 +328,23 @@ async function unwatch(user, id, userId, ctx) {
   await audit(db, { ...ctx, action: 'unwatch', entity: 'ticket', entityId: id, after: { userId } });
 }
 
-const MAX_FILES = 10;
-async function attach(user, id, file, ctx) {
+const MAX_FILES = 30;
+async function insertFile(c, user, t, file) {
+  const { rows: [k] } = await c.query('SELECT count(*)::int AS n FROM ticket_attachments WHERE ticket_id = $1 AND deleted_at IS NULL', [t.id]);
+  if (k.n >= MAX_FILES) throw badRequest(`A ticket can hold ${MAX_FILES} files`);
+  const { rows: [a] } = await c.query(
+    `INSERT INTO ticket_attachments (ticket_id, file_name, mime, size_bytes, data, uploaded_by)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, file_name, mime, size_bytes, created_at`,
+    [t.id, file.name.slice(0, 200), file.mime, file.size, file.data, user.id]);
+  await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [t.id]);
+  await logEvent(c, t.id, user.id, 'file_added', null, null, { name: a.file_name });
+  return a;
+}
+async function attach(user, id, file, ctx, { quiet = false } = {}) {
   return db.tx(async (c) => {
     const t = await getVisible(user, id, c);
-    const { rows: [k] } = await c.query('SELECT count(*)::int AS n FROM ticket_attachments WHERE ticket_id = $1 AND deleted_at IS NULL', [id]);
-    if (k.n >= MAX_FILES) throw badRequest(`A ticket can hold ${MAX_FILES} files`);
-    const { rows: [a] } = await c.query(
-      `INSERT INTO ticket_attachments (ticket_id, file_name, mime, size_bytes, data, uploaded_by)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, file_name, mime, size_bytes, created_at`,
-      [id, file.name.slice(0, 200), file.mime, file.size, file.data, user.id]);
-    await c.query('UPDATE tickets SET updated_at = now() WHERE id = $1', [id]);
-    await logEvent(c, id, user.id, 'file_added', null, null, { name: a.file_name });
-    await tell(c, await audience(c, t, user.id), t, `File added to ${t.number}`, a.file_name);
+    const a = await insertFile(c, user, t, file);
+    if (!quiet) await tell(c, await audience(c, t, user.id), t, `File added to ${t.number}`, a.file_name);
     await audit(c, { ...ctx, action: 'attach', entity: 'ticket', entityId: id, after: { file: a.file_name, size: a.size_bytes } });
     return a;
   });

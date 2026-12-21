@@ -54,9 +54,23 @@ router.post('/:id/assign', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
-router.post('/:id/comments', ah(async (req, res) => {
-  const d = parse(z.object({ body: text(5000).min(1), isInternal: z.boolean().optional(), mentionIds: z.array(uuid).max(20).optional() }), req.body);
-  res.status(201).json(await svc.comment(req.user, parse(uuid, req.params.id), d, ctx(req)));
+// Attachments: photos, PDFs and office files up to 5 MB, kept with the ticket.
+const OK_TYPES = /^(image\/(png|jpe?g|webp|heic|heif)|application\/pdf|text\/csv|application\/(msword|vnd\.openxmlformats-officedocument\..+|vnd\.ms-excel))$/;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const fileOf = (req) => {
+  if (!req.file) return undefined;
+  if (!OK_TYPES.test(req.file.mimetype)) throw badRequest('Only photos, PDFs, Word, Excel or CSV files can be attached');
+  return { name: req.file.originalname, mime: req.file.mimetype, size: req.file.size, data: req.file.buffer };
+};
+
+const jsonList = (v) => { try { return v ? JSON.parse(v) : undefined; } catch { throw badRequest('Tagged people could not be read'); } };
+
+// Chat message: JSON, or a form with a file (fields arrive as text).
+router.post('/:id/comments', upload.single('file'), ah(async (req, res) => {
+  const raw = req.is('multipart/form-data') ? { body: req.body.body || '', isInternal: req.body.isInternal === 'true',
+    mentionIds: jsonList(req.body.mentionIds) } : req.body;
+  const d = parse(z.object({ body: text(5000).default(''), isInternal: z.boolean().optional(), mentionIds: z.array(uuid).max(20).optional() }), raw);
+  res.status(201).json(await svc.comment(req.user, parse(uuid, req.params.id), { ...d, file: fileOf(req) }, ctx(req)));
 }));
 
 // Edit an active ticket.
@@ -79,14 +93,10 @@ router.delete('/:id/watchers/:userId', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Attachments: photos, PDFs and office files up to 5 MB, kept with the ticket.
-const OK_TYPES = /^(image\/(png|jpe?g|webp|heic|heif)|application\/pdf|text\/csv|application\/(msword|vnd\.openxmlformats-officedocument\..+|vnd\.ms-excel))$/;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+// quiet=1: files added while raising the ticket, which already told everyone it exists.
 router.post('/:id/files', upload.single('file'), ah(async (req, res) => {
   if (!req.file) throw badRequest('Attach a file (up to 5 MB)');
-  if (!OK_TYPES.test(req.file.mimetype)) throw badRequest('Only photos, PDFs, Word, Excel or CSV files can be attached');
-  res.status(201).json(await svc.attach(req.user, parse(uuid, req.params.id),
-    { name: req.file.originalname, mime: req.file.mimetype, size: req.file.size, data: req.file.buffer }, ctx(req)));
+  res.status(201).json(await svc.attach(req.user, parse(uuid, req.params.id), fileOf(req), ctx(req), { quiet: req.query.quiet === '1' }));
 }));
 router.get('/:id/files/:fileId', ah(async (req, res) => {
   const f = await svc.download(req.user, parse(uuid, req.params.id), parse(uuid, req.params.fileId));
