@@ -69,3 +69,10 @@ export async function download(path, q, filename) {
   if (!res.ok) throw new Error('Download failed');
   saveBlob(await res.blob(), fileName(res, filename));
 }
+
+// A signed-in file as a temporary in-page address, for showing images (ticket photos) inline.
+export async function blobUrl(path) {
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${token.get()}` } });
+  if (!res.ok) throw new Error('Could not load the file');
+  return URL.createObjectURL(await res.blob());
+}
