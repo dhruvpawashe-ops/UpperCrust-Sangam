@@ -1,7 +1,8 @@
 // Raise a ticket: to the operations team (auto-assigned) or straight to a named colleague.
 // prefill = { category: code, subject, description, amount, scheme, priority } lets other pages (e.g. a SIP bounce) start it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Paperclip, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { roleName } from '../../lib/formatters';
@@ -9,6 +10,9 @@ import { Modal } from '../ui/Overlay';
 import { Field, Seg, Select } from '../ui/bits';
 import InvestorPicker from './InvestorPicker';
 import PeoplePicker from './PeoplePicker';
+import { ACCEPT, size, tooBig } from '../tickets/chat/files';
+
+const MAX_AT_START = 5;
 
 export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const { user, directory } = useAuth();
@@ -18,6 +22,15 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const [f, setF] = useState({ categoryId: '', assigneeId: '', priority: prefill?.priority || '', subject: prefill?.subject || '',
     description: prefill?.description || '', amount: prefill?.amount ?? '', amc: '', folio: '', scheme: prefill?.scheme || '' });
   const [watchers, setWatchers] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const pick = useRef(null);
+  const addFiles = (e) => {
+    const chosen = [...(e.target.files || [])]; e.target.value = '';
+    const big = chosen.filter(tooBig);
+    if (big.length) toast.error(`${big.map((f) => f.name).join(', ')}: files can be up to 5 MB`);
+    setFiles((x) => [...x, ...chosen.filter((f) => !tooBig(f))].slice(0, MAX_AT_START));
+  };
   useEffect(() => {
     api.get('/api/tickets/categories').then((list) => {
       setCats(list);
@@ -32,18 +45,27 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const save = async () => {
     if (!f.categoryId || f.subject.trim().length < 3) return toast.error('Choose a type and add a subject');
     if (to === 'person' && !f.assigneeId) return toast.error('Choose who this is for');
+    setBusy(true);
     try {
       const t = await api.post('/api/tickets', {
         categoryId: Number(f.categoryId), priority: f.priority || undefined, subject: f.subject.trim(), description: f.description || undefined,
         investorId: inv?.id, assigneeId: to === 'person' ? f.assigneeId : undefined, watcherIds: watchers.length ? watchers : undefined,
         amount: f.amount ? Number(f.amount) : undefined, amc: f.amc || undefined, folio: f.folio || undefined, scheme: f.scheme || undefined,
       });
-      toast.success(`${t.number} raised`); onSaved?.(t); onClose();
-    } catch (e) { toast.error(e.message); }
+      // Files go up once the ticket exists; one that fails doesn't undo the ticket.
+      const failed = [];
+      for (const file of files) {
+        const fd = new FormData(); fd.append('file', file);
+        try { await api.post(`/api/tickets/${t.id}/files?quiet=1`, fd); } catch { failed.push(file.name); }
+      }
+      if (failed.length) toast.error(`${t.number} raised, but these files didn’t attach: ${failed.join(', ')}. Add them from the ticket.`);
+      else toast.success(`${t.number} raised`);
+      onSaved?.(t); onClose();
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
   return (
     <Modal title="Raise a ticket" onClose={onClose} wide
-      footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-gold" onClick={save}>Raise ticket</button></>}>
+      footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-gold" onClick={save} disabled={busy}>{busy ? 'Raising…' : 'Raise ticket'}</button></>}>
       <Field label="Send to">
         <Seg options={[['ops', 'Operations team'], ['person', 'A colleague']]} value={to} onChange={(v) => { setTo(v); setF((x) => ({ ...x, categoryId: '' })); }} />
       </Field>
@@ -55,6 +77,15 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
       {cat?.checklist && <div className="notice">Needed: {cat.checklist}</div>}
       <Field label="Subject"><input type="text" value={f.subject} onChange={set('subject')} maxLength={200} placeholder="One line on what you need" /></Field>
       <Field label="Details"><textarea value={f.description} onChange={set('description')} /></Field>
+      <Field label="Attachments (optional)" hint={`Forms, cheques, screenshots: photos, PDF, Word or Excel, up to 5 MB each, ${MAX_AT_START} at most here. More can be added in the ticket chat.`}>
+        <div className="att-list">
+          {files.map((file, i) => (
+            <span key={`${file.name}${i}`} className="tag"><Paperclip />{file.name} <small className="muted">{size(file.size)}</small>
+              <button type="button" className="tag-x" aria-label={`Remove ${file.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><X /></button></span>))}
+          {files.length < MAX_AT_START && <button type="button" className="btn btn-sm btn-ghost" onClick={() => pick.current.click()}><Paperclip />Attach files</button>}
+          <input ref={pick} type="file" accept={ACCEPT} multiple hidden onChange={addFiles} />
+        </div>
+      </Field>
       <Field label="Keep others informed (optional)" hint="They get every update on this ticket">
         <PeoplePicker people={people.filter((u) => u.id !== f.assigneeId)} value={watchers} onChange={setWatchers} />
       </Field>
