@@ -18,6 +18,7 @@ import './styles/login.css';
 import './styles/help.css';
 import './styles/feed.css';
 import './styles/todo.css';
+import './styles/chat.css';
 import './styles/mobile.css';
 import './styles/card.css';
 
