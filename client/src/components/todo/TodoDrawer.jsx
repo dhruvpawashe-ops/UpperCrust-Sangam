@@ -1,6 +1,7 @@
 // A task opened up: move it along (status, progress, what it is waiting on), post updates, see the history,
 // and fix the details.
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
@@ -10,6 +11,8 @@ import { Drawer } from '../ui/Overlay';
 import Spinner from '../ui/Spinner';
 import { Field } from '../ui/bits';
 import GivenBy from './GivenBy';
+import Steps from './Steps';
+import InvestorPicker from '../domain/InvestorPicker';
 import { at6pm, dateOnly, dayLabel } from './when';
 
 const STATUSES = [['open', 'Not started'], ['in_progress', 'In progress'], ['done', 'Done']];
@@ -34,13 +37,18 @@ function History({ rows, task }) {
   );
 }
 
+const REPEATS = [['', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month']];
+
 function Details({ t, onSave, canReassign }) {
   const { directory } = useAuth();
   const [f, setF] = useState({ title: t.title, description: t.description || '', day: dateOnly(t.due_at), urgent: ['high', 'critical'].includes(t.priority),
-    given: { id: t.given_by, name: t.given_by ? null : t.given_by_name }, givenOn: t.given_on || '', assignedTo: t.assigned_to });
+    given: { id: t.given_by, name: t.given_by ? null : t.given_by_name }, givenOn: t.given_on || '', assignedTo: t.assigned_to,
+    repeat: t.repeat || '', client: t.investor_id ? { id: t.investor_id, name: t.investor } : null, ticketId: t.ticket_id || '' });
+  const { data: tickets } = useApi(() => api.get('/api/tickets', { view: 'active' }), []);
   const ops = directory.filter((u) => u.role?.startsWith('ops_'));
   const save = () => onSave({ title: f.title.trim(), description: f.description || null, dueAt: at6pm(f.day), priority: f.urgent ? 'high' : 'medium',
     givenBy: f.given.id, givenByName: f.given.name?.trim() || null, givenOn: f.givenOn || null,
+    repeat: f.repeat || null, investorId: f.client?.id || null, ticketId: f.ticketId || null,
     ...(canReassign && f.assignedTo !== t.assigned_to ? { assignedTo: f.assignedTo } : {}) });
   return (
     <div className="td-sec">
@@ -57,6 +65,14 @@ function Details({ t, onSave, canReassign }) {
             {ops.map((u) => <option key={u.id} value={u.id}>{u.full_name} · {roleName(u.role)}</option>)}</select></Field>
         ) : <span />}
       </div>
+      <div className="row2">
+        <Field label="Repeats"><select value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })}>{REPEATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Ticket (optional)"><select value={f.ticketId} onChange={(e) => setF({ ...f, ticketId: e.target.value })}>
+          <option value="">None</option>
+          {t.ticket_id && !(tickets || []).some((k) => k.id === t.ticket_id) && <option value={t.ticket_id}>{t.ticket_number}</option>}
+          {(tickets || []).map((k) => <option key={k.id} value={k.id}>{k.number} · {k.subject.slice(0, 50)}</option>)}</select></Field>
+      </div>
+      <Field label="Client (optional)"><InvestorPicker value={f.client} onChange={(client) => setF({ ...f, client })} /></Field>
       <label className="td-urgent"><input type="checkbox" checked={f.urgent} onChange={(e) => setF({ ...f, urgent: e.target.checked })} /> Urgent</label>
       <div className="row" style={{ marginTop: 12 }}><button type="button" className="btn btn-gold btn-sm" onClick={save}>Save changes</button></div>
     </div>
@@ -71,7 +87,11 @@ export default function TodoDrawer({ id, onClose, onChanged }) {
   const [prog, setProg] = useState(null);
   const [edit, setEdit] = useState(false);
   const send = async (patch, ok) => {
-    try { await api.patch(`/api/tasks/${id}`, patch); if (ok) toast.success(ok); reload(); onChanged(); return true; } catch (e) { toast.error(e.message); return false; }
+    try {
+      const r = await api.patch(`/api/tasks/${id}`, patch);
+      if (r?.next_due_at) toast.success(`Done ✓ The next one is due ${dayLabel(r.next_due_at)}`); else if (ok) toast.success(ok);
+      reload(); onChanged(); return true;
+    } catch (e) { toast.error(e.message); return false; }
   };
   if (!t) return <Drawer title="Task" onClose={onClose}><Spinner /></Drawer>;
   const closed = ['done', 'cancelled'].includes(t.status);
@@ -79,10 +99,17 @@ export default function TodoDrawer({ id, onClose, onChanged }) {
   const w = wait ?? t.waiting_on ?? '';
   const sub = [t.given_by_label ? `From ${t.given_by_label}` : 'Own task', t.given_on && `given ${dayLabel(`${t.given_on}T12:00:00+05:30`)}`,
     t.assigned_to !== user.id && `for ${t.assignee}`].filter(Boolean).join(' · ');
-  const canReassign = ['ops_manager', 'admin', 'head', 'management'].includes(user.role);
+  // The ops manager and leadership move anyone's work; people in operations pass their own to a teammate.
+  const canReassign = ['ops_manager', 'admin', 'head', 'management'].includes(user.role) || (user.role === 'ops_executive' && t.assigned_to === user.id);
   return (
     <Drawer title={t.title} sub={sub} onClose={onClose}>
       {t.description && !edit && <p className="td-desc">{t.description}</p>}
+      {(t.investor || t.ticket_number || t.repeat) && !edit && (
+        <div className="td-links">
+          {t.investor && <Link to={`/clients/${t.investor_id}`}>{t.investor}</Link>}
+          {t.ticket_number && <Link to={`/requests/${t.ticket_id}`}>{t.ticket_number} · {t.ticket_subject}</Link>}
+          {t.repeat && <span>Repeats {({ daily: 'every day', weekly: 'every week', monthly: 'every month' })[t.repeat]}</span>}
+        </div>)}
       <div className="td-sec">
         <div className="td-lbl">Status</div>
         <div className="td-chips" role="radiogroup" aria-label="Status">
@@ -91,14 +118,15 @@ export default function TodoDrawer({ id, onClose, onChanged }) {
         </div>
         <div className={`td-due-line${t.overdue ? ' late' : ''}`}>{closed ? `Closed ${dayLabel(t.completed_at)}` : `${t.overdue ? 'Was due' : 'Due'} ${dayLabel(t.due_at)}, 6 pm`}</div>
       </div>
+      <Steps t={t} onChanged={() => { reload(); onChanged(); }} />
       {!closed && (<>
-        <div className="td-sec">
+        {t.steps.length === 0 && <div className="td-sec">
           <div className="td-lbl">How far along <b>{p}%</b></div>
           <input type="range" min="0" max="100" step="10" value={p} aria-label="Progress" className="td-range"
             onChange={(e) => setProg(Number(e.target.value))}
             onPointerUp={() => prog !== null && prog !== t.progress && send({ progress: prog }).then(() => setProg(null))}
             onKeyUp={() => prog !== null && prog !== t.progress && send({ progress: prog }).then(() => setProg(null))} />
-        </div>
+        </div>}
         <div className="td-sec">
           <div className="td-lbl">Waiting on someone?</div>
           <div className="td-inline">

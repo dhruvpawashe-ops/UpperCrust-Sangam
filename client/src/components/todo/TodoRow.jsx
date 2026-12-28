@@ -1,5 +1,5 @@
 // One task in the list: tick it off, or open it for progress and notes.
-import { Clock, Hourglass, MessageSquare } from 'lucide-react';
+import { Clock, Hourglass, ListChecks, MessageSquare, Repeat, Ticket, User } from 'lucide-react';
 import { dayLabel } from './when';
 
 export default function TodoRow({ t, team, onOpen, onDone }) {
@@ -14,6 +14,10 @@ export default function TodoRow({ t, team, onOpen, onDone }) {
           {team && <b>{t.assignee}</b>}
           {t.given_by_label ? <span>From {t.given_by_label}</span> : <span>Own task</span>}
           {t.given_on && <span>given {dayLabel(`${t.given_on}T12:00:00+05:30`)}</span>}
+          {t.investor && <span><User />{t.investor}</span>}
+          {t.ticket_number && <span><Ticket />{t.ticket_number}</span>}
+          {t.steps_total > 0 && <span className={t.steps_done === t.steps_total ? 'td-ok' : ''}><ListChecks />{t.steps_done}/{t.steps_total} steps</span>}
+          {t.repeat && <span title={`Repeats ${t.repeat}`}><Repeat />{t.repeat === 'daily' ? 'Daily' : t.repeat === 'weekly' ? 'Weekly' : 'Monthly'}</span>}
           {t.waiting_on && <span className="td-wait"><Hourglass />Waiting on {t.waiting_on}</span>}
           {t.notes > 0 && <span className="td-notes"><MessageSquare />{t.notes}</span>}
         </span>
