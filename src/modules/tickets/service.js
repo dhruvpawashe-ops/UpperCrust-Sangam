@@ -9,17 +9,21 @@ const { notify } = require('../notifications/service');
 const { audit } = require('../../lib/audit');
 const { notFound, forbidden, badRequest } = require('../../lib/errors');
 
+const { ACTIVE, PAUSED } = require('./statuses');
+const routing = require('./routing');
+
 const OPS = ['ops_manager', 'ops_executive'];
-const ACTIVE = ['open', 'in_progress', 'pending_client', 'pending_amc'];
 
 // Allowed status moves and who may make them.
 // 'owner' (the raiser, the client's RM, managers) can withdraw it or close it as sorted at any point;
 // 'requester' confirms and closes, or reopens, once it is resolved.
+const WAIT = { pending_client: 'worker', pending_rm: 'worker', pending_amc: 'worker' };
 const FLOW = {
-  open:           { in_progress: 'worker', pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
-  in_progress:    { pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
-  pending_client: { in_progress: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
-  pending_amc:    { in_progress: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  open:           { in_progress: 'worker', ...WAIT, resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  in_progress:    { ...WAIT, resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  pending_client: { in_progress: 'worker', pending_rm: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  pending_rm:     { in_progress: 'worker', pending_client: 'worker', pending_amc: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
+  pending_amc:    { in_progress: 'worker', pending_client: 'worker', pending_rm: 'worker', resolved: 'worker', cancelled: 'owner', closed: 'owner' },
   resolved:       { closed: 'requester', in_progress: 'requester' },
 };
 const MANAGERS = ['ops_manager', 'admin'];
@@ -53,16 +57,6 @@ async function getVisible(user, id, c = db) {
   return t;
 }
 
-async function pickAssignee(c) {
-  // Least-loaded active ops executive; fall back to ops managers.
-  const { rows } = await c.query(
-    `SELECT u.id FROM users u LEFT JOIN tickets t ON t.assigned_to = u.id AND t.status = ANY($1)
-      WHERE u.is_active AND u.role = ANY($2)
-      GROUP BY u.id, u.role ORDER BY (u.role = 'ops_executive') DESC, count(t.id), random() LIMIT 1`,
-    [ACTIVE, OPS]);
-  return rows[0]?.id || null;
-}
-
 async function logEvent(c, ticketId, actorId, event, from, to, meta = {}) {
   await c.query(
     `INSERT INTO ticket_events (ticket_id, actor_id, event, from_status, to_status, meta) VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -90,7 +84,7 @@ async function create(user, d, ctx) {
     } else if (cat.audience === 'anyone') {
       throw badRequest('Choose who this ticket is for');
     } else {
-      assignee = await pickAssignee(c);
+      assignee = await routing.pickAssignee(c, cat.id);
     }
     const { rows: [t] } = await c.query(
       `INSERT INTO tickets (number, category_id, subject, description, priority, investor_id, rm_user_id, raised_by,
@@ -123,13 +117,15 @@ async function list(user, f) {
   if (f.status) { params.push(f.status); w.push(`t.status = $${params.length}`); }
   if (f.breached) w.push('t.sla_breached');
   if (f.q) { params.push(`%${f.q.toLowerCase()}%`); w.push(`(lower(t.number) LIKE $${params.length} OR lower(t.subject) LIKE $${params.length} OR lower(i.name) LIKE $${params.length})`); }
+  if (f.waitingOnMe) { params.push(user.id); w.push(`t.status = 'pending_rm' AND (t.rm_user_id = $${params.length} OR t.raised_by = $${params.length})`); }
+  const act = params.push(ACTIVE); const paused = params.push(PAUSED);
   const { rows } = await db.query(
     `SELECT t.id, t.number, t.subject, t.status, t.priority, t.due_at, t.sla_breached, t.escalation_level,
             t.created_at, t.resolved_at, c.name AS category, i.id AS investor_id, i.name AS investor,
             au.full_name AS assignee, ru.full_name AS rm_name, rb.full_name AS raised_by_name,
-            (t.status = ANY($${params.push(ACTIVE)}) AND t.status <> 'pending_client' AND t.due_at < now()) AS overdue
+            (t.status = ANY($${act}) AND t.status <> ALL($${paused}) AND t.due_at < now()) AS overdue
        ${BASE} WHERE ${w.join(' AND ')}
-      ORDER BY (t.status = ANY($${params.length})) DESC, t.sla_breached DESC,
+      ORDER BY (t.status = ANY($${act})) DESC, t.sla_breached DESC,
                CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.due_at
       LIMIT 500`, params);
   return rows;
@@ -177,6 +173,27 @@ async function tell(c, ids, t, title, body) {
   for (const uid of ids) await notify(c, { userId: uid, type: 'ticket', link: `/requests/${t.id}`, title, body: body ? String(body).slice(0, 160) : null });
 }
 
+// Waiting on the RM: the client's RM and whoever raised it are asked directly; everyone else just hears the status.
+const rmSide = (t) => [...new Set([t.rm_user_id, t.raised_by].filter(Boolean))];
+async function tellRm(c, t, user, note) {
+  const ask = rmSide(t).filter((x) => x !== user.id);
+  await tell(c, ask, t, `${t.number} is waiting on you: ${t.subject}`, note || 'Operations need documents or an answer from you. Reply on the ticket.');
+  const rest = (await audience(c, t, user.id)).filter((x) => !ask.includes(x));
+  await tell(c, rest, t, `${t.number} waiting on the RM: ${t.subject}`, note);
+}
+
+// An RM answering a ticket that waits on them hands it straight back to operations.
+async function resumeIfRmReplied(c, t, user) {
+  if (t.status !== 'pending_rm' || !rmSide(t).includes(user.id)) return false;
+  await c.query(
+    `UPDATE tickets SET status = 'in_progress', updated_at = now(),
+            sla_paused_minutes = sla_paused_minutes + CASE WHEN sla_paused_at IS NULL THEN 0 ELSE ceil(extract(epoch FROM now() - sla_paused_at) / 60)::int END,
+            due_at = due_at + coalesce(now() - sla_paused_at, interval '0'), sla_paused_at = NULL
+      WHERE id = $1`, [t.id]);
+  await logEvent(c, t.id, user.id, 'status', 'pending_rm', 'in_progress', { note: 'RM replied' });
+  return true;
+}
+
 async function transition(user, id, { status, note: givenNote, rating }, ctx) {
   let note = givenNote;
   return db.tx(async (c) => {
@@ -186,15 +203,16 @@ async function transition(user, id, { status, note: givenNote, rating }, ctx) {
     if (!need) throw badRequest(`Cannot move a ${t.status} ticket to ${status}`);
     if (!roleFor(user, t).has(need)) throw forbidden('You are not allowed to make this change');
     if (status === 'resolved' && !note) throw badRequest('Add a note explaining the resolution');
+    if (status === 'pending_rm' && !note) throw badRequest('Say what you need from the RM');
     if (status === 'cancelled' && !note) note = 'Withdrawn';
     const early = status === 'closed' && t.status !== 'resolved'; // closed by the raiser before anyone resolved it
     const reopen = t.status === 'resolved' && status === 'in_progress';
     if (reopen && !note) throw badRequest('Say why the ticket is being reopened');
 
     const sets = ['status = $2', 'updated_at = now()'];
-    // SLA clock pauses only while waiting on the client.
-    if (status === 'pending_client' && !t.sla_paused_at) sets.push('sla_paused_at = now()');
-    if (t.status === 'pending_client' && status !== 'pending_client' && t.sla_paused_at) {
+    // SLA clock pauses while waiting on the client or on the RM; it runs while waiting on an AMC.
+    if (PAUSED.includes(status) && !t.sla_paused_at) sets.push('sla_paused_at = now()');
+    if (PAUSED.includes(t.status) && !PAUSED.includes(status) && t.sla_paused_at) {
       sets.push(`sla_paused_minutes = sla_paused_minutes + ceil(extract(epoch FROM now() - sla_paused_at) / 60)::int`,
         'due_at = due_at + (now() - sla_paused_at)', 'sla_paused_at = NULL');
     }
@@ -214,9 +232,10 @@ async function transition(user, id, { status, note: givenNote, rating }, ctx) {
     if (note && !usesNote) {
       await c.query('INSERT INTO ticket_comments (ticket_id, author_id, body, is_internal) VALUES ($1,$2,$3,false)', [id, user.id, note]);
     }
-    const WORD = { in_progress: reopen ? 'reopened' : 'being worked on', pending_client: 'waiting on the client',
+    const WORD = { in_progress: reopen ? 'reopened' : 'being worked on', pending_client: 'waiting on the client', pending_rm: 'waiting on you',
       pending_amc: 'waiting on someone else', resolved: 'resolved', closed: 'closed', cancelled: 'withdrawn' };
-    await tell(c, await audience(c, t, user.id), t, `${t.number} ${WORD[status]}: ${t.subject}`, note);
+    if (status === 'pending_rm') await tellRm(c, t, user, note);
+    else await tell(c, await audience(c, t, user.id), t, `${t.number} ${WORD[status]}: ${t.subject}`, note);
     await audit(c, { ...ctx, action: 'transition', entity: 'ticket', entityId: id, before: { status: t.status }, after: { status } });
     return after;
   });
@@ -244,7 +263,8 @@ async function summary(user) {
   const { rows: [r] } = await db.query(
     `SELECT count(*) FILTER (WHERE assigned_to = $1)::int AS for_me,
             count(*) FILTER (WHERE assigned_to = $1 AND (sla_breached OR due_at < now()))::int AS for_me_late,
-            count(*) FILTER (WHERE raised_by = $1)::int AS raised_open
+            count(*) FILTER (WHERE raised_by = $1)::int AS raised_open,
+            count(*) FILTER (WHERE status = 'pending_rm' AND (rm_user_id = $1 OR raised_by = $1))::int AS waiting_on_me
        FROM tickets WHERE status = ANY($2)`, [user.id, ACTIVE]);
   return r;
 }
@@ -261,6 +281,7 @@ async function comment(user, id, { body = '', isInternal, mentionIds = [], file 
       'INSERT INTO ticket_comments (ticket_id, author_id, body, is_internal, attachment_id) VALUES ($1,$2,$3,$4,$5) RETURNING *',
       [id, user.id, body.trim(), internal, a?.id || null]);
     body = body.trim() || `📎 ${a.file_name}`;
+    const resumed = !internal && await resumeIfRmReplied(c, t, user);
     if (t.assigned_to === user.id && !t.first_response_at && !internal) {
       await c.query('UPDATE tickets SET first_response_at = now() WHERE id = $1', [id]);
     }
@@ -269,7 +290,8 @@ async function comment(user, id, { body = '', isInternal, mentionIds = [], file 
     const tagged = [...new Set(mentionIds)].filter((x) => x !== user.id);
     if (tagged.length && !internal) await addWatchers(c, id, tagged);
     const recipients = internal ? [t.assigned_to].filter((x) => x && x !== user.id) : await audience(c, t, user.id, tagged);
-    await tell(c, recipients.filter((x) => !tagged.includes(x)), t, `New comment on ${t.number}`, body);
+    await tell(c, recipients.filter((x) => !tagged.includes(x)), t,
+      resumed ? `${user.full_name || 'The RM'} replied on ${t.number}: it’s back with operations` : `New comment on ${t.number}`, body);
     await tell(c, tagged, t, `${user.full_name || 'A colleague'} tagged you on ${t.number}`, body);
     await audit(c, { ...ctx, action: 'comment', entity: 'ticket', entityId: id });
     return cm;
@@ -387,5 +409,5 @@ async function updateCategory(id, d, ctx) {
   return after;
 }
 
-module.exports = { visibility, create, list, detail, transition, assign, summary, comment, categories, updateCategory, update, watch, unwatch,
+module.exports = { handlers: routing.handlers, setHandlers: routing.setHandlers, visibility, create, list, detail, transition, assign, summary, comment, categories, updateCategory, update, watch, unwatch,
   attach, download, removeFile, ACTIVE };

@@ -18,12 +18,20 @@ router.patch('/categories/:id', requirePerm('tickets.config'), ah(async (req, re
   res.json(await svc.updateCategory(parse(z.coerce.number().int(), req.params.id), d, ctx(req)));
 }));
 
+// Who handles each operations request type (Settings → Request types).
+router.get('/handlers', ah(async (req, res) => res.json(await svc.handlers())));
+router.put('/categories/:id/handlers', requirePerm('tickets.config'), ah(async (req, res) => {
+  const { userIds } = parse(z.object({ userIds: z.array(uuid).max(20) }), req.body);
+  res.json({ userIds: await svc.setHandlers(parse(z.coerce.number().int(), req.params.id), userIds, ctx(req)) });
+}));
+
 router.get('/', ah(async (req, res) => {
   res.json(await svc.list(req.user, parse(z.object({
     view: z.enum(['active', 'closed', 'all']).default('active'),
     mine: z.coerce.boolean().optional(), raisedByMe: z.coerce.boolean().optional(),
     assigneeId: uuid.optional(), categoryId: z.coerce.number().int().optional(),
     status: z.string().max(20).optional(), breached: z.coerce.boolean().optional(), q: z.string().max(80).optional(),
+    waitingOnMe: z.coerce.boolean().optional(),
   }), req.query)));
 }));
 
@@ -42,7 +50,7 @@ router.get('/:id', ah(async (req, res) => res.json(await svc.detail(req.user, pa
 
 router.post('/:id/transition', ah(async (req, res) => {
   const d = parse(z.object({
-    status: z.enum(['in_progress', 'pending_client', 'pending_amc', 'resolved', 'closed', 'cancelled']),
+    status: z.enum(['in_progress', 'pending_client', 'pending_rm', 'pending_amc', 'resolved', 'closed', 'cancelled']),
     note: text(3000).optional(), rating: z.number().int().min(1).max(5).optional(),
   }), req.body);
   res.json(await svc.transition(req.user, parse(uuid, req.params.id), d, ctx(req)));
