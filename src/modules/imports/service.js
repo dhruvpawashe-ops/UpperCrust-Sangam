@@ -46,8 +46,8 @@ async function hasInvestorList(c = db) {
 async function stage({ buffer, fileName }, ctx) {
   let type;
   try { type = detect(buffer); } catch (e) { throw badRequest(e.message); }
-  if (type === 'sip_report') return { delegate: 'sip_report' };
-  if (!type) throw badRequest('Not a recognised NJ report. Upload the Investor List, the Business Insight report or the SIP transaction report.');
+  if (type === 'sip_report' || type === 'txn_report') return { delegate: type };
+  if (!type) throw badRequest('Not a recognised NJ report. Upload the Investor List, the Business Insight report, the SIP report or the Processed Transaction Detail report.');
   const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
   const dup = await db.query(
     `SELECT id, as_on_date FROM import_batches WHERE file_hash = $1 AND status IN ('committed', 'checked')`, [fileHash]);
