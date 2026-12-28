@@ -19,11 +19,14 @@ export const LEAD_STAGES = [['new', 'New'], ['contacted', 'Contacted'], ['meetin
 export const LEAD_SOURCES = ['referral', 'existing_client', 'walk_in', 'seminar', 'social_media', 'website', 'cold_call', 'partner', 'other'];
 export const LEAD_PRODUCTS = ['sip', 'lumpsum', 'elss', 'pms', 'insurance', 'fd_bonds', 'nps', 'other'];
 
+const WAITS = ['pending_client', 'pending_rm', 'pending_amc'];
 export const TICKET_FLOW = {
-  open: ['in_progress', 'cancelled'], in_progress: ['pending_client', 'pending_amc', 'resolved', 'cancelled'],
-  pending_client: ['in_progress', 'resolved', 'cancelled'], pending_amc: ['in_progress', 'resolved', 'cancelled'], resolved: ['closed', 'in_progress'],
+  open: ['in_progress', ...WAITS, 'cancelled'], in_progress: [...WAITS, 'resolved', 'cancelled'],
+  pending_client: ['in_progress', ...WAITS, 'resolved', 'cancelled'], pending_rm: ['in_progress', ...WAITS, 'resolved', 'cancelled'],
+  pending_amc: ['in_progress', ...WAITS, 'resolved', 'cancelled'], resolved: ['closed', 'in_progress'],
 };
-export const TICKET_ACTIVE = ['open', 'in_progress', 'pending_client', 'pending_amc'];
+export const TICKET_ACTIVE = ['open', 'in_progress', ...WAITS];
+export const TICKET_PAUSED = ['pending_client', 'pending_rm'];
 
 export const FEED_KINDS = { interaction: [MessageSquare, 'Interaction'], review: [CalendarCheck, 'Review'], ticket: [LifeBuoy, 'Request'], task: [ListChecks, 'Task'],
   lead: [Sparkles, 'Lead'], conversion: [CheckCircle2, 'Conversion'], import: [UploadCloud, 'NJ import'], contest: [Trophy, 'Contest'], login: [LogIn, 'Sign-in'] };
