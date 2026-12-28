@@ -4,6 +4,8 @@ const svc = require('./service');
 const { parse, z, uuid, text } = require('../../lib/validate');
 const { ah } = require('../../lib/http');
 const { ctx } = require('../../lib/audit');
+const { forbidden } = require('../../lib/errors');
+const milestoneDetails = require('../milestones/details');
 
 const post = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('post'), body: text(3000).min(1) }),
@@ -30,6 +32,11 @@ router.post('/:id/react', ah(async (req, res) => {
 router.post('/:id/rsvp', ah(async (req, res) => {
   const { answer } = parse(z.object({ answer: z.enum(['going', 'maybe', 'no']) }), req.body);
   await svc.rsvp(req.user, parse(uuid, req.params.id), answer); res.json({ ok: true });
+}));
+// What is behind a milestone (the clients and amounts): admin only.
+router.get('/:id/details', ah(async (req, res) => {
+  if (req.user.role !== 'admin') throw forbidden('Only an admin can see milestone details');
+  res.json(await milestoneDetails.forPost(parse(uuid, req.params.id)));
 }));
 router.get('/:id/comments', ah(async (req, res) => res.json(await svc.comments(parse(uuid, req.params.id)))));
 router.post('/:id/comments', ah(async (req, res) => {
