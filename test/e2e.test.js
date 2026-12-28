@@ -566,6 +566,13 @@ test('investor list: becomes master, matches by UCC, totals tie out, BI cross-ch
   assert.equal(t.n, s.rows, 'one Sangam client per row');
   assert.ok(Math.abs(Number(t.mf) - s.mfAum) < 1, 'MF AUM ties to the file');
   assert.ok(Math.abs(Number(t.sip) - s.liveSip) < 1, 'live SIP ties to the file');
+  // NJ's Investor List shows 0 net sales for a client who took out more than they put in; Sangam keeps the real
+  // (negative) figure, so net sales = gross sales − redemptions for every client.
+  const { rows: [ns] } = await db.query(`SELECT count(*) FILTER (WHERE net_sales_fy < 0)::int AS outflow,
+       count(*) FILTER (WHERE abs(net_sales_fy - (gross_sales_fy - redemptions_fy)) > 1)::int AS off
+       FROM sangam.investors WHERE in_latest_feed AND gross_sales_fy IS NOT NULL`);
+  assert.ok(ns.outflow > 0, 'clients with a net outflow show a negative net sale');
+  assert.equal(ns.off, 0, 'net sales = gross sales − redemptions');
   const { rows: [snap] } = await db.query(`SELECT count(*)::int AS n, sum(mf_aum) AS mf FROM sangam.investor_snapshots WHERE batch_id = $1`, [up.body.id]);
   assert.equal(snap.n, s.rows); assert.ok(Math.abs(Number(snap.mf) - s.mfAum) < 1, 'snapshot ties to the file');
 
@@ -620,8 +627,19 @@ test('sip report: dedupe, bounce actions, per-RM scope, revert', { skip: skipRep
   assert.ok(s.sipInstalments > 0 && s.bounced > 0);
   const r = await call('admin', 'POST', `/api/sips/batches/${up.body.id}/commit`);
   assert.equal(r.inserted, s.rows - s.alreadyLoaded);
-  const { rows: [k] } = await db.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'cancelled' AND is_sip)::int AS b FROM sangam.sip_txns`);
-  assert.equal(k.n, r.inserted); assert.equal(k.b, s.bounced);
+  const { rows: [k] } = await db.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'cancelled' AND is_sip)::int AS b,
+     count(*) FILTER (WHERE status = 'recovered')::int AS paid FROM sangam.sip_txns`);
+  assert.equal(k.n, r.inserted);
+  // Bounces the client paid within days (NJ's retry, or a one-time purchase in the same fund) are not bounces.
+  assert.ok(s.paidLater > 0, 'the real report has bounces that were paid later');
+  assert.equal(k.paid, s.paidLater, 'the preview and the saved data agree on what was paid later');
+  assert.equal(k.b + k.paid, s.bounced);
+  const { rows: [pair] } = await db.query(`SELECT b.amount AS bounced, p.amount AS paid, p.trxn_type, p.txn_date - b.txn_date AS gap,
+       lower(b.scheme) = lower(p.scheme) AS same_fund FROM sangam.sip_txns b JOIN sangam.sip_txns p ON p.id = b.recovered_by LIMIT 1`);
+  assert.ok(pair.same_fund && Number(pair.paid) >= Number(pair.bounced) && pair.gap >= 0 && pair.gap <= 15);
+  const { rows: [noAct] } = await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities o WHERE o.type = 'SIP_BOUNCE' AND o.status = 'open'
+       AND NOT EXISTS (SELECT 1 FROM sangam.sip_txns t WHERE t.investor_id = o.investor_id AND t.status = 'cancelled' AND t.is_sip)`);
+  assert.equal(noAct.n, 0, 'no follow-up for a client whose bounces were all paid');
 
   // Loading the same report again changes nothing.
   const again = await upload('admin', buf, plainName(SIP_FILE));
@@ -641,7 +659,8 @@ test('sip report: dedupe, bounce actions, per-RM scope, revert', { skip: skipRep
   const ownIds = new Set(own.map((x) => x.id));
   assert.ok(mine.rows.every((x) => ownIds.has(x.id)), 'RM sees only own clients');
   const firm = await call('admin', 'GET', '/api/sips/overview');
-  assert.equal(firm.debits.bounced, s.bounced - (await db.query(`SELECT count(*)::int AS n FROM sangam.sip_txns WHERE investor_id IS NULL AND is_sip AND status = 'cancelled'`)).rows[0].n);
+  const matched = (await db.query(`SELECT count(*)::int AS n FROM sangam.sip_txns WHERE investor_id IS NOT NULL AND is_sip AND status = 'cancelled'`)).rows[0].n;
+  assert.equal(firm.debits.bounced, matched);
 
   const lb = await call('manoj', 'GET', '/api/insights/leaderboard');
   assert.ok(lb.rows.some((x) => x.bounce_rate !== null && x.net_sip_fy !== null), 'leaderboard carries SIP measures');
@@ -652,6 +671,60 @@ test('sip report: dedupe, bounce actions, per-RM scope, revert', { skip: skipRep
   // Undo removes its transactions and closes untouched bounce actions.
   await call('admin', 'POST', `/api/sips/batches/${up.body.id}/revert`);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM sangam.sip_txns')).rows[0].n, 0);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities WHERE type = 'SIP_BOUNCE' AND status = 'open'`)).rows[0].n, 0);
+});
+
+test('sip bounces: a retry or make-up payment is not a bounce; the next instalment closes the follow-up', { skip: skipReports }, async () => {
+  const XLSX = require('xlsx');
+  const [inv] = (await db.query(`SELECT id, name, ucc[1] AS ucc, owner_user_id FROM sangam.investors
+     WHERE in_latest_feed AND array_length(ucc, 1) > 0 AND owner_user_id IS NOT NULL ORDER BY name LIMIT 1`)).rows;
+  const head = ['NJ Trxn ID', 'Transaction Date', 'Trxn Type', 'Investor', 'Client Code ( UCC )', 'Scheme', 'Investment Amt', 'Trxn Status', 'Actual Status', 'Reason'];
+  const row = (id, d, type, scheme, amt, ok) => [id, d, type, inv.name, inv.ucc, scheme, amt, ok ? 'PROCESSED' : 'CANCELED', ok ? 'Processed' : 'Cancelled', ok ? '-' : 'BALANCE INSUFFICIENT'];
+  const book = (rows, name) => {
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'S');
+    return [XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }), name];
+  };
+  const load = async ([buf, name]) => {
+    const up = await upload('admin', buf, name);
+    assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+    await call('admin', 'POST', `/api/sips/batches/${up.body.id}/commit`);
+    return up.body;
+  };
+  const st = async (id) => (await db.query('SELECT status FROM sangam.sip_txns WHERE nj_trxn_id = $1', [id])).rows[0]?.status;
+  const action = async () => (await db.query(`SELECT status, closed_reason FROM sangam.opportunities WHERE type = 'SIP_BOUNCE' AND investor_id = $1
+     ORDER BY created_at DESC LIMIT 1`, [inv.id])).rows[0];
+
+  // November: fund A bounced and NJ's retry went through 3 days later; fund B bounced and the client paid it as a
+  // one-time purchase; fund C bounced and stayed unpaid. Fund D: two SIPs on the same day, a ₹3,000 one bounced and a
+  // ₹5,000 one went through: that is still a bounce.
+  const nov = await load(book([
+    row('91001', '06/11/2026', 'Purchase(SIP)', 'Fund A - Gr', 2000, false), row('91002', '09/11/2026', 'Purchase(SIP)', 'Fund A - Gr', 2000, true),
+    row('91003', '10/11/2026', 'Purchase(SIP)', 'Fund B - Gr', 1500, false), row('91004', '14/11/2026', 'Purchase(PIP)', 'Fund B - Gr', 1500, true),
+    row('91005', '12/11/2026', 'Purchase(SIP)', 'Fund C - Gr', 3000, false),
+    row('91006', '13/11/2026', 'Purchase(SIP)', 'Fund D - Gr', 3000, false), row('91007', '13/11/2026', 'Purchase(SIP)', 'Fund D - Gr', 5000, true),
+  ], 'sipbounce_nov.xlsx'));
+  assert.equal(nov.summary.paidLater, 2);
+  assert.ok(nov.warnings.some((w) => /2 bounces were paid within 15 days/.test(w)));
+  assert.equal(await st('91001'), 'recovered'); assert.equal(await st('91003'), 'recovered');
+  assert.equal(await st('91005'), 'cancelled'); assert.equal(await st('91006'), 'cancelled');
+  let a = await action();
+  assert.equal(a.status, 'open');
+  const list = (await call('admin', 'GET', '/api/sips/bounces', undefined)).rows.find((x) => x.id === inv.id);
+  assert.deepEqual(list.funds.map((f) => f.scheme).sort(), ['Fund C - Gr', 'Fund D - Gr'], 'only unpaid bounces are listed');
+
+  // December's report: fund C's and fund D's next instalments go through: nothing left to chase.
+  const dec = await load(book([row('92001', '12/12/2026', 'Purchase(SIP)', 'Fund C - Gr', 3000, true), row('92002', '13/12/2026', 'Purchase(SIP)', 'Fund D - Gr', 3000, true),
+    row('91006', '13/11/2026', 'Purchase(SIP)', 'Fund D - Gr', 3000, true)], 'sipbounce_dec.xlsx'));
+  a = await action();
+  assert.equal(a.status, 'converted'); assert.equal(a.closed_reason, 'The next instalment went through');
+  assert.equal(await st('91006'), 'processed', 'NJ later showed the same debit as processed: it went through');
+
+  // Undoing December reopens nothing by itself but the bounces stay bounces; undoing November clears it all.
+  await call('admin', 'POST', `/api/sips/batches/${dec.id}/revert`);
+  assert.equal(await st('91005'), 'cancelled');
+  await db.query(`UPDATE sangam.sip_txns SET status = 'cancelled' WHERE nj_trxn_id = '91006'`);
+  await call('admin', 'POST', `/api/sips/batches/${nov.id}/revert`);
+  assert.equal(await st('91001'), undefined);
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities WHERE type = 'SIP_BOUNCE' AND status = 'open'`)).rows[0].n, 0);
 });
 
@@ -917,6 +990,19 @@ test('milestones: posted once after an upload, removed on undo, birthdays and an
   assert.equal((await q(`SELECT count(*)::int AS n FROM sangam.milestones_hit WHERE rule = 'rm_aum' AND source_ref = $1`, [`nj:${nb.id}`]))[0].n, 2, 'both marks recorded, one post');
   assert.equal((await milestones.afterNjCommit(nb.id)).posts, 0, 'never posted twice');
 
+  // Admin can open what is behind a milestone: the client and amount; nobody else can.
+  const [sipPost] = await q(`SELECT id FROM sangam.feed_posts WHERE source_ref = $1 AND milestone = 'big_sip'`, [`nj:${nb.id}`]);
+  const det = await call('admin', 'GET', `/api/feed/${sipPost.id}/details`);
+  assert.equal(det.rows.length, 1); assert.equal(det.rows[0].investor_id, inv.investor_id); assert.equal(det.rows[0].amount, 40000);
+  assert.equal(det.rows[0].what, 'New SIP');
+  assert.equal((await call('manoj', 'GET', `/api/feed/${sipPost.id}/details`, undefined, { raw: true })).status, 403);
+  const [aumPost] = await q(`SELECT id FROM sangam.feed_posts WHERE source_ref = $1 AND milestone = 'rm_aum'`, [`nj:${nb.id}`]);
+  const ad = await call('admin', 'GET', `/api/feed/${aumPost.id}/details`);
+  assert.equal(Math.round(ad.summary.find(([k]) => k === 'Change')[1]), 1000000);
+  assert.equal(ad.rows[0].investor_id, inv.investor_id, 'the client who moved it is listed first');
+  const [firmPost] = await q(`SELECT id FROM sangam.feed_posts WHERE source_ref = $1 AND milestone = 'firm_aum'`, [`nj:${nb.id}`]);
+  assert.equal((await call('admin', 'GET', `/api/feed/${firmPost.id}/details`)).rows[0].change, 1000000);
+
   // The feed shows Sangam as the author and the person it celebrates; only leadership can remove it.
   const mp = (await call('manoj', 'GET', '/api/feed?kind=win')).rows.find((p) => p.milestone === 'rm_aum');
   assert.ok(mp && mp.author_id === null && mp.subject_id === top.id && mp.author === null);
@@ -1044,4 +1130,42 @@ test('tickets: account opening and mapping types, files when raising, chat with 
   await call('dhaval', 'POST', `/api/tickets/${t.id}/comments`, { body: 'Got it, checking.' });
   const img = await fetch(`${base}/api/tickets/${t.id}/files/${chat[1].file_id}`, { headers: { Authorization: `Bearer ${tokens.dhaval}` } });
   assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
+});
+
+test('tickets: only the people involved see a ticket; it can go to a chosen person in operations', { skip }, async () => {
+  const u = await call('admin', 'POST', '/api/org/users', { username: 'ops2', fullName: 'Sandeep Rathod', role: 'ops_executive', tempPassword: 'Welcome12345' });
+  users.ops2 = u;
+  tokens.ops2 = (await call(null, 'POST', '/api/auth/login', { username: 'ops2', password: 'Welcome12345' })).token;
+  tokens.ops2 = (await call('ops2', 'POST', '/api/auth/change-password', { currentPassword: 'Welcome12345', newPassword: 'ops2Pass12345' })).token;
+  const cats = await call('manoj', 'GET', '/api/tickets/categories');
+  const red = cats.find((c) => c.code === 'redemption');
+  const inv = (await call('manoj', 'GET', '/api/investors?pageSize=1')).rows[0];
+
+  // Raised to a chosen person in operations; someone outside operations can't take an ops request.
+  const t = await call('manoj', 'POST', '/api/tickets', { categoryId: red.id, subject: 'Redeem for Sandeep', investorId: inv.id, assigneeId: users.ops2.id });
+  assert.equal(t.assigned_to, users.ops2.id);
+  const wrong = await call('manoj', 'POST', '/api/tickets', { categoryId: red.id, subject: 'To an RM', assigneeId: users.dhaval.id }, { raw: true });
+  assert.equal(wrong.status, 400);
+
+  const sees = async (who) => (await call(who, 'GET', '/api/tickets')).some((x) => x.id === t.id);
+  assert.ok(await sees('manoj'), 'the raiser');
+  assert.ok(await sees('ops2'), 'the person it is with');
+  assert.ok(!(await sees('ops1')), 'another ops executive does not');
+  assert.ok(!(await sees('dhaval')), 'an unrelated RM does not');
+  assert.equal((await call('ops1', 'GET', `/api/tickets/${t.id}`, undefined, { raw: true })).status, 404);
+  assert.ok(await sees('opsmgr'), 'the ops manager sees every ticket');
+  assert.ok(await sees('admin'));
+
+  // Tagged in → can see it. Handed over → the old owner keeps it.
+  await call('manoj', 'POST', `/api/tickets/${t.id}/watchers`, { userIds: [users.dhaval.id] });
+  assert.ok(await sees('dhaval'), 'tagged');
+  await call('ops2', 'POST', `/api/tickets/${t.id}/assign`, { assigneeId: users.ops1.id });
+  assert.ok(await sees('ops1')); assert.ok(await sees('ops2'), 'the person who handed it over still sees it');
+
+  // A client's page lists only the tickets this person may open.
+  const t2 = await call('ops1', 'POST', '/api/tickets', { categoryId: red.id, subject: 'Ops note for the client', investorId: inv.id, assigneeId: users.opsmgr.id });
+  const page = await call('dhaval', 'GET', `/api/investors/${inv.id}`, undefined, { raw: true });
+  if (page.status === 200) assert.ok(!page.body.tickets.some((x) => x.id === t2.id));
+  const mine = await call('manoj', 'GET', `/api/investors/${inv.id}`);
+  assert.ok(mine.tickets.some((x) => x.id === t2.id), 'the client\'s RM sees tickets about their client');
 });
