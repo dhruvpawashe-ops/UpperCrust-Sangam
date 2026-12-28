@@ -2,6 +2,7 @@
 const { SALES_IN } = require('../../middleware/rbac');
 // Read-only dashboards. Every query is scoped to what the caller may see.
 const db = require('../../db/pool');
+const { ACTIVE_SQL: TICKET_ACTIVE } = require('../tickets/statuses');
 const { scopeFilter } = require('../../middleware/rbac');
 const { tiers } = require('../../config/business');
 const { fyQuarter, todayIST } = require('../../lib/dates');
@@ -59,7 +60,7 @@ async function overview(user) {
             (SELECT count(*) FROM tasks WHERE assigned_to = $1 AND status IN ('open','in_progress')
                 AND due_at::date = (now() AT TIME ZONE 'Asia/Kolkata')::date)::int AS tasks_today,
             (SELECT count(*) FROM tickets WHERE (rm_user_id = $1 OR raised_by = $1 OR assigned_to = $1)
-                AND status IN ('open','in_progress','pending_client','pending_amc'))::int AS tickets_open,
+                AND status IN ${TICKET_ACTIVE})::int AS tickets_open,
             (SELECT count(*) FROM leads WHERE owner_user_id = $1 AND stage NOT IN ('won','lost'))::int AS leads_open`,
     [user.id]);
 
@@ -179,7 +180,7 @@ async function ops() {
   const [byStatus, byCategory, sla, load, aging] = await Promise.all([
     db.query(`SELECT status, count(*)::int AS n FROM tickets GROUP BY status`),
     db.query(`SELECT c.name, count(*)::int AS n,
-                     count(*) FILTER (WHERE t.status IN ('open','in_progress','pending_client','pending_amc'))::int AS active,
+                     count(*) FILTER (WHERE t.status IN ${TICKET_ACTIVE})::int AS active,
                      round(avg(extract(epoch FROM t.resolved_at - t.created_at) / 3600) FILTER (WHERE t.resolved_at IS NOT NULL)::numeric, 1) AS avg_hours
                 FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
                WHERE t.created_at > now() - interval '90 days' GROUP BY c.name ORDER BY n DESC`),
@@ -190,7 +191,7 @@ async function ops() {
                      sum(reopen_count)::int AS reopens
                 FROM tickets WHERE resolved_at > now() - interval '30 days'`),
     db.query(`SELECT u.id, u.full_name, u.role,
-                     count(t.id) FILTER (WHERE t.status IN ('open','in_progress','pending_client','pending_amc'))::int AS active,
+                     count(t.id) FILTER (WHERE t.status IN ${TICKET_ACTIVE})::int AS active,
                      count(t.id) FILTER (WHERE t.status IN ('open','in_progress','pending_amc') AND t.due_at < now())::int AS overdue,
                      count(t.id) FILTER (WHERE t.resolved_at > now() - interval '30 days')::int AS resolved_30d,
                      count(t.id) FILTER (WHERE t.resolved_at > now() - interval '30 days' AND t.sla_breached)::int AS breached_30d
@@ -199,7 +200,7 @@ async function ops() {
     db.query(`SELECT CASE WHEN age < interval '1 day' THEN '< 1 day' WHEN age < interval '3 days' THEN '1–3 days'
                           WHEN age < interval '7 days' THEN '3–7 days' ELSE '> 7 days' END AS bucket, count(*)::int AS n
                 FROM (SELECT now() - created_at AS age FROM tickets
-                       WHERE status IN ('open','in_progress','pending_client','pending_amc')) x
+                       WHERE status IN ${TICKET_ACTIVE}) x
                GROUP BY 1`),
   ]);
   const s = sla.rows[0];
