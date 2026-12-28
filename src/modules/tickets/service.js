@@ -24,8 +24,10 @@ const FLOW = {
 };
 const MANAGERS = ['ops_manager', 'admin'];
 
+// Who sees a ticket: leadership and the ops manager see every ticket. Everyone else, ops executives included,
+// sees only tickets they are part of: raised it, it is about their client, it is with them, or they were tagged in.
 function visibility(user, params) {
-  if (can(user, 'tickets.view_all') || OPS.includes(user.role) || user.role === 'admin') return 'TRUE';
+  if (can(user, 'tickets.view_all') || user.role === 'admin') return 'TRUE';
   if (user.role === 'branch_manager') {
     params.push(user.branch_id);
     params.push(user.id);
@@ -80,9 +82,10 @@ async function create(user, d, ctx) {
     const slaHours = priority === 'critical' ? Math.max(4, Math.ceil(cat.sla_hours / 2)) : cat.sla_hours;
     let assignee = null;
     if (d.assigneeId) {
-      const { rows: [a] } = await c.query('SELECT id FROM users WHERE id = $1 AND is_active', [d.assigneeId]);
+      const { rows: [a] } = await c.query('SELECT id, role FROM users WHERE id = $1 AND is_active', [d.assigneeId]);
       if (!a) throw badRequest('That person is not an active user');
       if (a.id === user.id) throw badRequest('Pick someone other than yourself');
+      if (cat.audience !== 'anyone' && !OPS.includes(a.role)) throw badRequest('Operations requests go to someone in the operations team');
       assignee = a.id;
     } else if (cat.audience === 'anyone') {
       throw badRequest('Choose who this ticket is for');
@@ -228,6 +231,8 @@ async function assign(user, id, assigneeId, ctx) {
     const { rows: [a] } = await c.query('SELECT id FROM users WHERE id = $1 AND is_active', [assigneeId]);
     if (!a) throw badRequest('That person is not an active user');
     await c.query('UPDATE tickets SET assigned_to = $2, updated_at = now() WHERE id = $1', [id, assigneeId]);
+    // Whoever had it stays on the ticket as a watcher, so handing it over doesn't make it disappear for them.
+    if (t.assigned_to && t.assigned_to !== assigneeId) await addWatchers(c, id, [t.assigned_to]);
     await logEvent(c, id, user.id, 'assigned', null, null, { from: t.assigned_to, to: assigneeId });
     await notify(c, { userId: assigneeId, type: 'ticket', link: `/requests/${id}`, title: `${t.number} passed to you`, body: t.subject });
     await audit(c, { ...ctx, action: 'assign', entity: 'ticket', entityId: id, before: { assigned_to: t.assigned_to }, after: { assigned_to: assigneeId } });
@@ -382,5 +387,5 @@ async function updateCategory(id, d, ctx) {
   return after;
 }
 
-module.exports = { create, list, detail, transition, assign, summary, comment, categories, updateCategory, update, watch, unwatch,
+module.exports = { visibility, create, list, detail, transition, assign, summary, comment, categories, updateCategory, update, watch, unwatch,
   attach, download, removeFile, ACTIVE };
