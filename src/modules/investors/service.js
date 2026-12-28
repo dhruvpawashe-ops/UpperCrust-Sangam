@@ -91,6 +91,16 @@ function decryptProfile(inv) {
   return out;
 }
 
+// The client's tickets, only those this person may open (see tickets/service visibility).
+function ticketsFor(user, id) {
+  const params = [id];
+  const vis = require('../tickets/service').visibility(user, params);
+  return db.query(`SELECT t.id, t.number, t.subject, t.status, t.priority, t.due_at, t.sla_breached, c.name AS category
+       FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
+       LEFT JOIN users ru ON ru.id = t.rm_user_id LEFT JOIN users rb ON rb.id = t.raised_by
+      WHERE t.investor_id = $1 AND ${vis} ORDER BY t.created_at DESC LIMIT 50`, params);
+}
+
 async function get360(user, id) {
   await assertInvestorAccess(user, id);
   const { rows: [inv] } = await db.query(
@@ -113,9 +123,7 @@ async function get360(user, id) {
     db.query(`SELECT t.id, t.title, t.status, t.priority, t.due_at, u.full_name AS assignee FROM tasks t
                 JOIN users u ON u.id = t.assigned_to WHERE t.investor_id = $1 ORDER BY t.status = 'open' DESC, t.due_at
                LIMIT 50`, [id]),
-    db.query(`SELECT t.id, t.number, t.subject, t.status, t.priority, t.due_at, t.sla_breached, c.name AS category
-                FROM tickets t JOIN ticket_categories c ON c.id = t.category_id WHERE t.investor_id = $1
-               ORDER BY t.created_at DESC LIMIT 50`, [id]),
+    ticketsFor(user, id),
     reviews.forInvestor(id),
     holdings.forInvestors([id]),
   ]);
