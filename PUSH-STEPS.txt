@@ -1,12 +1,9 @@
-Sangam 18 — phase 1, 2 and 3 together (against repo _14)
+Sangam-32: one push with everything since repo _22
+(Sangam-29 ops to-do, 30 ticket chat, 31 SIP bounce fixes, plus: ops team of three, private tickets,
+XIRR label, admin milestone details)
 
-1. Copy everything in this folder into the UpperCrust-Sangam repo root, overwriting when asked.
-
-2. DELETE these two files from the repo (no longer used):
-   client/src/pages/Performance.jsx
-   client/src/components/layout/Logo.jsx
-
-3. Commit and push. Railway rebuilds; migrations 008–011 run by themselves at start-up.
-   No new variables. Keep FIELD_ENCRYPTION_KEY unchanged.
-
-4. After deploy, upload in this order: Investor List → SIP bounce report → Business Insight (cross-check).
+1. Unzip. Copy the client, db, src and test folders over the root of UpperCrust-Sangam and replace files when asked.
+   Nothing needs deleting.
+2. Commit and push to GitHub. Railway redeploys on its own.
+3. On boot, migrations 015 to 018 run automatically. Don't change FIELD_ENCRYPTION_KEY.
+4. After the deploy, upload the latest NJ SIP report once again. This marks the old false bounces as paid and closes them.
