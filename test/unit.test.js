@@ -82,3 +82,40 @@ test('sip report: an all-pending report says so; a repeated transaction is count
   assert.equal(twice.rows.length, 1);
   assert.match(twice.warnings[0], /listed twice/);
 });
+
+test('transaction report: both halves of NJ Processed Transaction Detail parse; kinds and direction are right', () => {
+  const XLSX = require('xlsx');
+  const txns = require('../src/modules/txns/parser');
+  const { kindOf } = require('../src/modules/txns/kinds');
+  const book = (side, head, rows) => {
+    const ws = XLSX.utils.aoa_to_sheet([['Processed Transaction Detail Report ( 01-11-2026 To 30-11-2026 ) | Trxn Date Wise'], [], [side], head, ...rows,
+      ['Note :'], ['1) In Trxn Mode, NE = Non Exchange Transactions']]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'S');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xls' });
+  };
+  const buy = txns.parse(book('IPO,PIP,SIP,TIN,STP,Dividend Reinvest & Switch In',
+    ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', 'Purchase Date', 'Folio No/Demat A/C', 'Scheme', 'ISIN', 'NAV(₹)', 'Purchase units', 'Inv. Amount(₹)', 'Balance Unit', 'Post Date'],
+    [[1, 'EP', 'RM A', 'Shah', 'Asha Shah', 'PIP (SIP)', '05-11-2026', '123', 'Fund A - Gr', 'INF1', 10, 100, '1,000.00', 100, '06-11-2026'],
+     [2, 'NE', 'RM A', 'Shah', 'Asha Shah', 'SWI (STP)', '07-11-2026', '123', 'Fund B - Gr', 'INF2', 20, 50, 1000, 50, '08-11-2026'],
+     [3, 'NE', 'RM A', 'Shah', 'Asha Shah', 'PIP (SIP)', '05-11-2026', '123', 'Fund A - Gr', 'INF1', 10, 100, 1000, 200, '06-11-2026']]));
+  assert.deepEqual(buy.errors, []);
+  assert.equal(buy.side, 'purchase'); assert.equal(buy.from, '2026-11-01'); assert.equal(buy.to, '2026-11-30');
+  assert.deepEqual(buy.rows.map((r) => r.kind), ['sip', 'stp_in', 'sip']);
+  assert.equal(buy.rows[0].amount, 1000); assert.equal(buy.rows[0].post_date, '2026-11-06'); assert.equal(buy.rows[0].txn_date, '2026-11-05');
+  assert.notEqual(buy.rows[0].row_key, buy.rows[2].row_key, 'two identical rows are two transactions');
+
+  const sell = txns.parse(book('Redemption, SWP, STP & Switch Out',
+    ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', 'Redemption Date', 'Folio No', 'Scheme', 'ISIN', 'NAV(₹)', 'Redemption Units', 'Redemption Amount(₹)', 'Exit Load(₹)', 'TDS(₹)', 'Post Date'],
+    [[1, 'NE', 'RM A', 'Shah', 'Asha Shah', 'RED', '10-11-2026', '123', 'Fund A - Gr', 'INF1', 11, 50, '-550.00', 5.5, 0, '11-11-2026'],
+     [2, 'NE', 'RM A', 'Shah', 'Asha Shah', 'SWP', '15-11-2026', '123', 'Fund A - Gr', 'INF1', 11, 10, 110, 0, 0, '16-11-2026'],
+     [3, 'NE', 'RM A', 'Shah', 'Asha Shah', 'SWO (STP)', '07-11-2026', '123', 'Fund C - Gr', 'INF3', 5, 200, 1000, 0, 0, '08-11-2026']]));
+  assert.deepEqual(sell.errors, []);
+  assert.equal(sell.side, 'redemption');
+  assert.deepEqual(sell.rows.map((r) => [r.kind, r.direction]), [['redemption', 'out'], ['swp', 'out'], ['stp_out', 'out']]);
+  assert.equal(sell.rows[0].amount, 550, 'amounts are positive; the kind says which way'); assert.equal(sell.rows[0].exit_load, 5.5);
+  assert.equal(sell.rows[0].txn_date, '2026-11-10', 'the trade date, not the post date');
+
+  assert.equal(kindOf('RED (SWP)'), 'swp'); assert.equal(kindOf('TIN (STP)'), 'stp_in'); assert.equal(kindOf('SWO'), 'switch_out');
+  assert.equal(kindOf('Div R'), 'div_reinvest'); assert.equal(kindOf('PIP'), 'lumpsum'); assert.equal(kindOf('IPO'), 'nfo');
+  assert.match(txns.parse(book('x', ['Sr. No.', 'Investor', 'Type'], [[1, 'A', 'PIP']])).errors.join(), /Missing column/);
+});

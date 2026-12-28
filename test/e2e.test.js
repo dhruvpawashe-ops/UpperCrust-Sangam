@@ -1169,3 +1169,138 @@ test('tickets: only the people involved see a ticket; it can go to a chosen pers
   const mine = await call('manoj', 'GET', `/api/investors/${inv.id}`);
   assert.ok(mine.tickets.some((x) => x.id === t2.id), 'the client\'s RM sees tickets about their client');
 });
+
+test('ops: request types go to named people; waiting on the RM pauses the SLA and the RM’s reply hands it back', { skip }, async () => {
+  const cats = await call('admin', 'GET', '/api/tickets/categories');
+  const red = cats.find((c) => c.code === 'redemption');
+  const inv = (await call('manoj', 'GET', '/api/investors?pageSize=1')).rows[0];
+  // Only ops people can handle a type; ops2 handles redemptions.
+  assert.equal((await call('admin', 'PUT', `/api/tickets/categories/${red.id}/handlers`, { userIds: [users.dhaval.id] }, { raw: true })).status, 400);
+  assert.equal((await call('manoj', 'PUT', `/api/tickets/categories/${red.id}/handlers`, { userIds: [users.ops2.id] }, { raw: true })).status, 403);
+  await call('admin', 'PUT', `/api/tickets/categories/${red.id}/handlers`, { userIds: [users.ops2.id] });
+  assert.deepEqual((await call('manoj', 'GET', '/api/tickets/handlers'))[red.id].map((u) => u.id), [users.ops2.id]);
+  const t = await call('manoj', 'POST', '/api/tickets', { categoryId: red.id, subject: 'Redeem 50k', investorId: inv.id });
+  assert.equal(t.assigned_to, users.ops2.id, 'goes to the person who handles the type');
+  const other = cats.find((c) => c.audience !== 'anyone' && c.id !== red.id);
+  const t2 = await call('manoj', 'POST', '/api/tickets', { categoryId: other.id, subject: 'Something else' });
+  assert.ok([users.ops1.id, users.ops2.id].includes(t2.assigned_to), 'a type with no handlers goes to the team');
+
+  // Waiting on the RM: a note is needed, the clock pauses, the RM is asked.
+  assert.equal((await call('ops2', 'POST', `/api/tickets/${t.id}/transition`, { status: 'pending_rm' }, { raw: true })).status, 400);
+  await call('ops2', 'POST', `/api/tickets/${t.id}/transition`, { status: 'in_progress' });
+  await call('ops2', 'POST', `/api/tickets/${t.id}/transition`, { status: 'pending_rm', note: 'Need the signed redemption form' });
+  const w = await call('ops2', 'GET', `/api/tickets/${t.id}`);
+  assert.equal(w.ticket.status, 'pending_rm'); assert.ok(w.ticket.sla_paused_at, 'SLA clock paused');
+  assert.ok((await call('manoj', 'GET', '/api/notifications')).items.some((n) => /waiting on you/.test(n.title)));
+  assert.equal((await call('manoj', 'GET', '/api/tickets/summary')).waiting_on_me, 1);
+  assert.ok((await call('manoj', 'GET', '/api/tickets?waitingOnMe=true')).some((x) => x.id === t.id));
+  assert.equal((await call('dhaval', 'GET', '/api/tickets/summary')).waiting_on_me, 0);
+
+  // The RM replies with the form: back to ops, clock running again with the pause added to the due time.
+  await db.query(`UPDATE sangam.tickets SET sla_paused_at = now() - interval '3 hours' WHERE id = $1`, [t.id]);
+  const fd = new FormData(); fd.append('file', new Blob(['%PDF-1.4 form'], { type: 'application/pdf' }), 'form.pdf'); fd.append('body', 'Signed form attached');
+  await call('manoj', 'POST', `/api/tickets/${t.id}/comments`, fd);
+  const back = await call('ops2', 'GET', `/api/tickets/${t.id}`);
+  assert.equal(back.ticket.status, 'in_progress'); assert.equal(back.ticket.sla_paused_at, null);
+  assert.ok(back.ticket.sla_paused_minutes >= 179);
+  assert.ok(new Date(back.ticket.due_at) - new Date(w.ticket.due_at) >= 179 * 60000, 'due date moved by the wait');
+  assert.ok((await call('ops2', 'GET', '/api/notifications')).items.some((n) => /back with operations/.test(n.title)));
+  assert.equal((await call('manoj', 'GET', '/api/tickets/summary')).waiting_on_me, 0);
+  await call('admin', 'PUT', `/api/tickets/categories/${red.id}/handlers`, { userIds: [] });
+});
+
+test('ops to-do: steps move progress, repeats line up the next one, hand over to a teammate, team board, search', { skip }, async () => {
+  const due = new Date(Date.now() + 86400e3).toISOString();
+  const t = await call('ops1', 'POST', '/api/tasks', { title: 'Month-end folio reconciliation', dueAt: due, repeat: 'monthly',
+    steps: ['Download CAMS file', 'Match folios', 'Send mismatches to RMs'], givenBy: users.opsmgr.id });
+  let d = await call('ops1', 'GET', `/api/tasks/${t.id}`);
+  assert.equal(d.steps.length, 3); assert.equal(d.repeat, 'monthly'); assert.equal(d.steps_total, 3);
+  let r = await call('ops1', 'PATCH', `/api/tasks/${t.id}/steps/${d.steps[0].id}`, { done: true });
+  assert.equal(r.progress, 33); assert.equal(r.status, 'in_progress');
+  await call('ops1', 'POST', `/api/tasks/${t.id}/steps`, { titles: ['File the report'] });
+  d = await call('ops1', 'GET', `/api/tasks/${t.id}`);
+  assert.equal(d.progress, 25, 'a new step changes the share done');
+  for (const s of d.steps.filter((x) => !x.done_at)) r = await call('ops1', 'PATCH', `/api/tasks/${t.id}/steps/${s.id}`, { done: true });
+  assert.equal(r.status, 'done', 'ticking the last step finishes the task');
+  assert.ok(r.next_due_at, 'the next month’s copy is lined up');
+  const next = (await call('ops1', 'GET', '/api/tasks')).find((x) => x.title === 'Month-end folio reconciliation');
+  assert.ok(next && next.id !== t.id && next.repeat === 'monthly' && next.steps_total === 4 && next.steps_done === 0);
+  assert.ok(new Date(next.due_at) > new Date(due));
+  // Finishing the same occurrence again never makes a second copy.
+  await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { status: 'in_progress' });
+  await call('ops1', 'PATCH', `/api/tasks/${t.id}`, { status: 'done' });
+  assert.equal((await call('ops1', 'GET', '/api/tasks')).filter((x) => x.title === 'Month-end folio reconciliation').length, 1);
+
+  // Linked to a client and a ticket; found by search.
+  const inv = (await call('ops1', 'GET', '/api/investors?pageSize=1')).rows[0];
+  const tk = (await call('ops1', 'GET', '/api/tickets?view=active'))[0];
+  await call('ops1', 'PATCH', `/api/tasks/${next.id}`, { investorId: inv.id, ...(tk ? { ticketId: tk.id } : {}) });
+  const found = await call('ops1', 'GET', `/api/tasks?q=${encodeURIComponent(inv.name.slice(0, 6))}`);
+  assert.ok(found.some((x) => x.id === next.id && x.investor_id === inv.id));
+  if (tk) assert.equal(found.find((x) => x.id === next.id).ticket_number, tk.number);
+
+  // Hand over to a teammate (ops → ops), who is told; not to an RM.
+  assert.equal((await call('ops1', 'PATCH', `/api/tasks/${next.id}`, { assignedTo: users.manoj.id }, { raw: true })).status, 403);
+  await call('ops1', 'PATCH', `/api/tasks/${next.id}`, { assignedTo: users.ops2.id });
+  assert.ok((await call('ops2', 'GET', '/api/notifications')).items.some((n) => /passed you a task/.test(n.title)));
+  assert.ok((await call('ops2', 'GET', '/api/tasks')).some((x) => x.id === next.id));
+
+  // Team board: the ops manager only.
+  assert.equal((await call('ops1', 'GET', '/api/tasks/board', undefined, { raw: true })).status, 403);
+  const board = await call('opsmgr', 'GET', '/api/tasks/board');
+  const two = board.find((p) => p.id === users.ops2.id);
+  assert.ok(two.open >= 1); assert.ok(board.find((p) => p.id === users.ops1.id).done_week >= 1);
+});
+
+test('transactions: both halves load, nothing twice, RMs see their own, totals and undo', { skip }, async () => {
+  const [a] = (await call('manoj', 'GET', '/api/investors?pageSize=1')).rows;
+  const [b] = (await call('dhaval', 'GET', '/api/investors?pageSize=1')).rows;
+  const book = (side, dateCol, rows) => {
+    const head = ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', dateCol, 'Folio No', 'Scheme', 'ISIN', 'NAV(₹)', 'Units', 'Amount(₹)', 'Post Date'];
+    const ws = XLSX.utils.aoa_to_sheet([['Processed Transaction Detail Report ( 01-11-2026 To 30-11-2026 ) | Trxn Date Wise'], [], [side], head,
+      ...rows.map((r, i) => [i + 1, 'NE', 'X', r[0].household || r[0].name, r[0].name, r[1], r[2], 'F1', r[3], 'INF', 10, r[4] / 10, r[4], r[2]])]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'S');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xls' });
+  };
+  const sell = book('Redemption, SWP, STP & Switch Out', 'Redemption Date', [
+    [a, 'RED', '10-11-2026', 'Fund A', 250000], [a, 'SWP', '15-11-2026', 'Fund A', 10000], [b, 'RED', '12-11-2026', 'Fund B', 90000],
+    [a, 'SWO (STP)', '07-11-2026', 'Fund C', 20000]]);
+  const up = await upload('admin', sell, 'Processed_Transaction_Detail_Report_red.xls');
+  assert.equal(up.status, 201, JSON.stringify(up.body));
+  assert.equal(up.body.kind, 'txn_report'); assert.equal(up.body.summary.side, 'redemption'); assert.equal(up.body.summary.matched, 4);
+  const c1 = await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/commit`);
+  assert.equal(c1.inserted, 4);
+  // The same rows in another file are not loaded again.
+  const again = await upload('admin', book('Redemption, SWP, STP & Switch Out', 'Redemption Date', [[a, 'RED', '10-11-2026', 'Fund A', 250000], [b, 'SWP', '20-11-2026', 'Fund B', 5000]]), 'red2.xls');
+  assert.equal(again.body.summary.alreadyLoaded, 1);
+  const c2 = await call('admin', 'POST', `/api/transactions/batches/${again.body.id}/commit`);
+  assert.equal(c2.inserted, 1); assert.equal(c2.skipped, 1);
+
+  const range = 'from=2026-11-01&to=2026-11-30';
+  const all = await call('admin', 'GET', `/api/transactions/summary?${range}`);
+  const k = Object.fromEntries(all.kinds.map((x) => [x.kind, x]));
+  assert.equal(k.redemption.amount, 340000); assert.equal(k.swp.amount, 15000); assert.equal(k.stp_out.amount, 20000);
+  assert.equal(all.totals.withdrawn, 355000, 'STP and switches move money between funds; they are not withdrawals');
+  const mine = await call('manoj', 'GET', `/api/transactions/summary?${range}`);
+  assert.equal(Object.fromEntries(mine.kinds.map((x) => [x.kind, x])).redemption.amount, 250000, 'an RM sees only their clients');
+  assert.equal(mine.byRm.length, 1);
+  const rows = await call('manoj', 'GET', `/api/transactions?${range}&kind=redemption,swp`);
+  assert.equal(rows.total, 2); assert.ok(rows.rows.every((r) => r.investor_id === a.id));
+  const x = await fetch(`${base}/api/transactions/export.xlsx?${range}`, { headers: { Authorization: `Bearer ${tokens.admin}` } });
+  assert.equal(x.status, 200);
+  const sheet = XLSX.read(Buffer.from(await x.arrayBuffer()), { type: 'buffer' });
+  assert.equal(XLSX.utils.sheet_to_json(sheet.Sheets[sheet.SheetNames[0]]).length, 5);
+
+  // Undo the first file: its rows go, the second file's own row stays.
+  await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/revert`);
+  assert.equal((await call('admin', 'GET', `/api/transactions?${range}`)).total, 1);
+  assert.equal((await call('manoj', 'POST', `/api/transactions/batches/${again.body.id}/revert`, undefined, { raw: true })).status, 403);
+});
+
+test('clients: SIP AUM % of the MF book is listed, sortable and exported', { skip }, async () => {
+  const r = await call('admin', 'GET', '/api/investors?sort=sip_pct&pageSize=5');
+  const withSip = r.rows.filter((x) => x.sip_pct !== null);
+  assert.ok(withSip.length > 0);
+  for (const x of withSip) assert.ok(Math.abs(x.sip_pct - (100 * x.sip_aum) / x.mf_aum) < 0.06);
+  for (let i = 1; i < withSip.length; i++) assert.ok(withSip[i - 1].sip_pct >= withSip[i].sip_pct);
+});
