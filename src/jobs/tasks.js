@@ -61,10 +61,11 @@ async function autoCloseTickets() {
 async function overdueTasks() {
   const today = todayIST();
   const { rows: due } = await db.query(
-    `SELECT t.id, t.title, t.assigned_to FROM tasks t
+    `SELECT t.id, t.title, t.assigned_to, u.role FROM tasks t JOIN users u ON u.id = t.assigned_to
       WHERE t.status IN ('open','in_progress') AND t.due_at < now()`);
   for (const t of due) {
-    await notify(db, { userId: t.assigned_to, type: 'task', link: '/tasks', dedupeKey: `task_overdue:${t.id}:${today}`,
+    const link = ['ops_manager', 'ops_executive'].includes(t.role) ? '/my-todo' : '/todo?tab=tasks';
+    await notify(db, { userId: t.assigned_to, type: 'task', link, dedupeKey: `task_overdue:${t.id}:${today}`,
       title: `Overdue: ${t.title}` });
   }
   const { rows: esc } = await db.query(
