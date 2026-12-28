@@ -9,9 +9,12 @@ const { notFound } = require('../../lib/errors');
 const reviews = require('../reviews/service');
 const holdings = require('../holdings/service');
 
+// Share of the MF book built through SIPs (NJ's "MF SIP AUM to Total MF AUM").
+const SIP_PCT = 'round(100 * i.sip_aum / NULLIF(i.mf_aum, 0), 1)';
+
 const SORTS = {
   aum: 'i.total_aum DESC', sip: 'i.live_sip DESC', name: 'lower(i.name) ASC', xirr: 'i.xirr DESC NULLS LAST',
-  net_sales: 'i.net_sales_fy DESC', gain: '(i.mf_aum - i.total_investment) DESC', contacted: 'i.last_contacted_at ASC NULLS FIRST',
+  net_sales: 'i.net_sales_fy DESC', sip_pct: `${SIP_PCT} DESC NULLS LAST`, gain: '(i.mf_aum - i.total_investment) DESC', contacted: 'i.last_contacted_at ASC NULLS FIRST',
 };
 
 function buildWhere(user, f, params) {
@@ -44,6 +47,7 @@ async function list(user, f) {
   const { rows } = await db.query(
     `SELECT i.id, i.name, i.tier, h.id AS household_id, h.name AS household, u.full_name AS rm_name, i.rm_code,
             i.total_aum, i.mf_aum, i.equity_pct, i.live_sip, i.net_sales_fy, i.xirr, i.mf_aum - i.total_investment AS gain,
+            i.sip_aum, ${SIP_PCT}::float AS sip_pct,
             i.nj_age_years, i.in_latest_feed, i.last_contacted_at, i.last_review_at, i.owner_override IS NOT NULL AS moved_by_admin
        ${from} WHERE ${where} ORDER BY ${SORTS[f.sort] || SORTS.aum}, i.id
       LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
@@ -57,7 +61,7 @@ const EXPORT_COLS = [
   ['Birthday', 'dob'], ['Age', 'age_years'], ['Gender', 'gender'], ['Tax status', 'tax_status'], ['City', 'city'],
   ['Total AUM', 'total_aum'], ['MF AUM', 'mf_aum'], ['Equity AUM', 'equity_aum'], ['Debt AUM', 'debt_aum'], ['Gold AUM', 'gold_aum'], ['Cash AUM', 'cash_aum'],
   ['Equity %', 'equity_pct'], ['Invested', 'total_investment'], ['Gain', 'gain'], ['XIRR %', 'xirr'],
-  ['Live SIP', 'live_sip'], ['SIP count', 'live_sip_count'], ['SIP AUM', 'sip_aum'], ['SIPs started FY', 'sip_gross_fy'], ['SIPs closed FY', 'sip_closed_fy'],
+  ['Live SIP', 'live_sip'], ['SIP count', 'live_sip_count'], ['SIP AUM', 'sip_aum'], ['SIP AUM % of MF AUM', 'sip_pct'], ['SIPs started FY', 'sip_gross_fy'], ['SIPs closed FY', 'sip_closed_fy'],
   ['Net sales FY', 'net_sales_fy'], ['Redemptions FY', 'redemptions_fy'], ['SWP', 'swp_amount'],
   ['PMS AUM', 'pms_aum'], ['With NJ since (years)', 'nj_account_years'], ['Last contacted', 'last_contacted_at'], ['Last review', 'last_review_at'],
 ];
@@ -68,7 +72,7 @@ async function exportRows(user, f) {
   const where = buildWhere(user, f, params);
   params.push(EXPORT_MAX);
   const { rows } = await db.query(
-    `SELECT i.*, h.name AS household, u.full_name AS rm_name, i.mf_aum - i.total_investment AS gain
+    `SELECT i.*, h.name AS household, u.full_name AS rm_name, i.mf_aum - i.total_investment AS gain, ${SIP_PCT}::float AS sip_pct
        FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id
       WHERE ${where} ORDER BY ${SORTS[f.sort] || SORTS.aum}, i.id LIMIT $${params.length}`, params);
   const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
