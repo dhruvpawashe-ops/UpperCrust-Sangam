@@ -40,23 +40,31 @@ async function markRecovered(c) {
 // Close open bounce follow-ups that have nothing left to chase: every recent bounce was paid later, or the fund's
 // next instalment has since gone through.
 async function closeSettled(c) {
+  // A bounce still to sort out is one the Bounces page lists: in the latest SIP report's dates, within 60 days, and with
+  // no later instalment of that fund that went through. A client with none left has nothing to follow up, whatever made
+  // it so: a retry, a make-up purchase, the next instalment, or NJ correcting the bounce to processed.
   const { rows } = await c.query(
-    `WITH open AS (SELECT id, investor_id FROM opportunities WHERE type = 'SIP_BOUNCE' AND status IN ('open','in_progress')),
+    `WITH per AS (SELECT min(period_from) AS f FROM sip_batches WHERE status = 'committed'
+                   AND committed_at = (SELECT max(committed_at) FROM sip_batches WHERE status = 'committed')),
+     open AS (SELECT id, investor_id FROM opportunities WHERE type = 'SIP_BOUNCE' AND status IN ('open','in_progress')),
      left_ AS (
        SELECT o.id,
-              count(b.id) FILTER (WHERE NOT EXISTS (
+              count(b.id) FILTER (WHERE b.txn_date >= (SELECT f FROM per) AND NOT EXISTS (
                 SELECT 1 FROM sip_txns n WHERE n.investor_id = b.investor_id AND lower(n.scheme) = lower(b.scheme)
                    AND n.is_sip AND n.status = 'processed' AND n.txn_date > b.txn_date))::int AS unpaid,
-              count(b.id)::int AS bounced,
+              count(b.id) FILTER (WHERE EXISTS (
+                SELECT 1 FROM sip_txns n WHERE n.investor_id = b.investor_id AND lower(n.scheme) = lower(b.scheme)
+                   AND n.is_sip AND n.status = 'processed' AND n.txn_date > b.txn_date))::int AS next_paid,
               EXISTS (SELECT 1 FROM sip_txns r WHERE r.investor_id = o.investor_id AND r.status = 'recovered'
                          AND r.txn_date >= current_date - 60) AS any_recovered
          FROM open o LEFT JOIN sip_txns b ON b.investor_id = o.investor_id AND b.is_sip AND b.status = 'cancelled'
               AND b.txn_date >= current_date - 60
         GROUP BY o.id, o.investor_id)
      UPDATE opportunities o SET status = 'converted', closed_at = now(), system_closed = true, updated_at = now(),
-            closed_reason = CASE WHEN l.bounced = 0 THEN 'The client paid the missed instalment'
-                                 ELSE 'The next instalment went through' END
-       FROM left_ l WHERE o.id = l.id AND l.unpaid = 0 AND (l.bounced > 0 OR l.any_recovered)
+            closed_reason = CASE WHEN l.next_paid > 0 THEN 'The next instalment went through'
+                                 WHEN l.any_recovered THEN 'The client paid the missed instalment'
+                                 ELSE 'The latest NJ SIP report shows no bounce to sort out' END
+       FROM left_ l WHERE o.id = l.id AND l.unpaid = 0 AND (SELECT f FROM per) IS NOT NULL
      RETURNING o.id`);
   return rows.length;
 }
