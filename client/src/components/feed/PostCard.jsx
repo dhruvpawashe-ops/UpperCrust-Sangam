@@ -2,11 +2,12 @@
 // Milestones are posted by Sangam itself: they show the person celebrated instead of an author.
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Award, CalendarDays, Handshake, MapPin, Pin, Trash2, Trophy } from 'lucide-react';
+import { Award, CalendarDays, Handshake, ListTree, MapPin, Pin, Trash2, Trophy } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, roleName } from '../../lib/formatters';
 import { Avatar, dayBox, Faces, isToday } from './bits';
+import MilestoneDetails from './MilestoneDetails';
 
 const REACTIONS = [['like', '👍'], ['clap', '👏'], ['celebrate', '🎉'], ['heart', '❤️']];
 const MODS = ['admin', 'head', 'management'];
@@ -31,14 +32,23 @@ function Rsvp({ p, onChange }) {
   );
 }
 
+// Rules whose posts have clients and figures behind them (see modules/milestones/details).
+const WITH_DETAILS = ['big_sip', 'big_investment', 'big_client', 'rm_aum', 'rm_sip_book', 'rm_clients', 'firm_aum', 'firm_sip',
+  'target_hit', 'clean_sip_month', 'reviews_done'];
+
 function Milestone({ p }) {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const canSee = user.role === 'admin' && WITH_DETAILS.includes(p.milestone);
   return (
     <div className="fd-ms">
       {p.subject ? <Avatar name={p.subject} size={46} /> : <span className="fd-ms-firm"><Trophy /></span>}
       <div className="fd-ms-txt">
         <div className="fd-ms-t">{p.title}</div>
         {p.body && <div className="fd-ms-b">{p.body}</div>}
+        {canSee && <button type="button" className="fd-ms-more" onClick={() => setOpen(true)}><ListTree />See the clients and figures</button>}
       </div>
+      {open && <MilestoneDetails id={p.id} onClose={() => setOpen(false)} />}
     </div>
   );
 }
