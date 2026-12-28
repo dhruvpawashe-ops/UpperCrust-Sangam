@@ -7,7 +7,8 @@ import { api } from '../../lib/api';
 import { label } from '../../lib/formatters';
 import { TICKET_FLOW } from '../../lib/labels';
 
-const WORK = { in_progress: 'Start work', pending_client: 'Waiting on client', pending_amc: 'Waiting on someone else', resolved: 'Mark resolved' };
+const WORK = { in_progress: 'Start work', pending_client: 'Waiting on client', pending_rm: 'Waiting on RM', pending_amc: 'Waiting on someone else', resolved: 'Mark resolved' };
+const ASK_RM = 'Say what you need from the RM, e.g. signed form, cancelled cheque, client’s confirmation';
 
 export function Stars({ value, onChange, size = 22 }) {
   return (
@@ -26,11 +27,12 @@ export default function TicketActions({ t, can, onDone }) {
   const go = async (status, extra = {}) => {
     if (status === 'resolved' && note.trim().length < 3) return toast.error('Add a resolution note so the raiser knows what was done');
     if (status === 'in_progress' && t.status === 'resolved' && note.trim().length < 3) return toast.error('Say why you are reopening it');
+    if (status === 'pending_rm' && note.trim().length < 3) return toast.error(ASK_RM);
     setBusy(true);
     try {
       await api.post(`/api/tickets/${t.id}/transition`, { status, note: note.trim() || undefined, ...extra });
       setNote(''); setRating(0);
-      toast.success(status === 'cancelled' ? 'Ticket withdrawn' : status === 'closed' ? 'Ticket closed' : `Moved to ${label(status)}`);
+      toast.success(status === 'cancelled' ? 'Ticket withdrawn' : status === 'closed' ? 'Ticket closed' : status === 'pending_rm' ? 'The RM has been asked' : `Moved to ${WORK[status] || label(status)}`);
       onDone();
     } catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
@@ -53,7 +55,8 @@ export default function TicketActions({ t, can, onDone }) {
   if (!workSteps.length && !can.own) return null;
   return (
     <div className="tk-act">
-      <textarea placeholder={workSteps.includes('resolved') ? 'Note — needed to resolve, optional otherwise' : 'Note (optional)'} value={note} onChange={(e) => setNote(e.target.value)} />
+      {t.status === 'pending_rm' && <div className="notice">Waiting on the RM. When they reply on this ticket, it comes back to you by itself.</div>}
+      <textarea placeholder={workSteps.includes('pending_rm') ? 'Note: needed to resolve or to ask the RM, optional otherwise' : workSteps.includes('resolved') ? 'Note: needed to resolve, optional otherwise' : 'Note (optional)'} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="btn-row">
         {workSteps.map((s) => (
           <button key={s} className={`btn btn-sm ${s === 'resolved' ? 'btn-green' : 'btn-gold'}`} disabled={busy} onClick={() => go(s)}>{WORK[s]}</button>))}
