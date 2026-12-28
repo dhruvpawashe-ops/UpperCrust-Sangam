@@ -15,6 +15,7 @@ module.exports = Object.freeze({
 
   opportunity: {
     noSipMinAum: 1_00_000,          // AUM with zero SIP → SIP conversion
+    winBackMinOutflow: 50_000,      // fully redeemed this FY: only worth a win-back call above this outflow
     topupMinMonthsSinceSip: 12,     // SIP running this long without top-up
     topupMinSip: 2_000,
     topupSuggestPct: 0.10,
