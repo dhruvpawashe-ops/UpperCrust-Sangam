@@ -19,6 +19,7 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const { user, directory } = useAuth();
   const [to, setTo] = useState('ops');
   const [cats, setCats] = useState([]);
+  const [handlers, setHandlers] = useState({});
   const [inv, setInv] = useState(investor || null);
   const [f, setF] = useState({ categoryId: '', assigneeId: '', priority: prefill?.priority || '', subject: prefill?.subject || '',
     description: prefill?.description || '', amount: prefill?.amount ?? '', amc: '', folio: '', scheme: prefill?.scheme || '' });
@@ -33,6 +34,7 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
     setFiles((x) => [...x, ...chosen.filter((f) => !tooBig(f))].slice(0, MAX_AT_START));
   };
   useEffect(() => {
+    api.get('/api/tickets/handlers').then(setHandlers).catch(() => {});
     api.get('/api/tickets/categories').then((list) => {
       setCats(list);
       const pick = prefill?.category && list.find((c) => c.code === prefill.category);
@@ -44,6 +46,10 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const cat = cats.find((c) => String(c.id) === String(f.categoryId));
   const people = directory.filter((u) => u.id !== user.id);
   const opsTeam = people.filter((u) => OPS_ROLES.includes(u.role));
+  // People who handle the chosen type come first, and the default says who will get it.
+  const named = (handlers[f.categoryId] || []).filter((h) => opsTeam.some((u) => u.id === h.id));
+  const opsChoices = [...named, ...opsTeam.filter((u) => !named.some((h) => h.id === u.id))];
+  const anyone = named.length ? `Whoever is free: ${named.map((h) => h.full_name.split(' ')[0]).join(', ')}` : 'Whoever is least busy';
   const save = async () => {
     if (!f.categoryId || f.subject.trim().length < 3) return toast.error('Choose a type and add a subject');
     if (to === 'person' && !f.assigneeId) return toast.error('Choose who this is for');
@@ -72,7 +78,7 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
         <Seg options={[['ops', 'Operations team'], ['person', 'A colleague']]} value={to} onChange={(v) => { setTo(v); setF((x) => ({ ...x, categoryId: '', assigneeId: '' })); }} />
       </Field>
       <div className="row2">
-        {to === 'ops' && opsTeam.length > 1 && <Field label="Who in operations?"><Select value={f.assigneeId} onChange={set('assigneeId')} blank="Whoever is least busy" options={opsTeam.map((u) => [u.id, u.full_name])} /></Field>}
+        {to === 'ops' && opsTeam.length > 1 && <Field label="Who in operations?"><Select value={f.assigneeId} onChange={set('assigneeId')} blank={anyone} options={opsChoices.map((u) => [u.id, named.some((h) => h.id === u.id) ? `${u.full_name} · handles this type` : u.full_name])} /></Field>}
         {to === 'person' && <Field label="Who is it for?"><Select value={f.assigneeId} onChange={set('assigneeId')} blank="Choose a person…" options={people.map((u) => [u.id, `${u.full_name} · ${roleName(u.role)}`])} /></Field>}
         <Field label="Type"><Select value={f.categoryId} onChange={set('categoryId')} blank="Choose…" options={shown.map((c) => [c.id, `${c.name} · ${c.sla_hours}h`])} /></Field>
         <Field label="Priority"><Select value={f.priority} onChange={set('priority')} blank="Normal for this type" options={['low', 'medium', 'high', 'critical']} /></Field>
