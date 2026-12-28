@@ -14,7 +14,7 @@ const SCHEDULE = [
   { name: 'quarterlyCoverageReminder', dailyAtIST: '09:15' },
   { name: 'closeContests',     dailyAtIST: '00:20' },
   { name: 'milestonesDaily',   dailyAtIST: '09:00' },
-  { name: 'sipRecoveries',     dailyAtIST: '06:15' },
+  { name: 'sipRecoveries',     everyMin: 60 },  // keeps Today, Actions and SIPs → Bounces in step
 ];
 
 const LOCK_BASE = 7_302_000;
