@@ -13,6 +13,7 @@ import PeoplePicker from './PeoplePicker';
 import { ACCEPT, size, tooBig } from '../tickets/chat/files';
 
 const MAX_AT_START = 5;
+const OPS_ROLES = ['ops_executive', 'ops_manager'];
 
 export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const { user, directory } = useAuth();
@@ -42,6 +43,7 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
   const shown = cats.filter((c) => (to === 'ops' ? c.audience !== 'anyone' : c.audience === 'anyone'));
   const cat = cats.find((c) => String(c.id) === String(f.categoryId));
   const people = directory.filter((u) => u.id !== user.id);
+  const opsTeam = people.filter((u) => OPS_ROLES.includes(u.role));
   const save = async () => {
     if (!f.categoryId || f.subject.trim().length < 3) return toast.error('Choose a type and add a subject');
     if (to === 'person' && !f.assigneeId) return toast.error('Choose who this is for');
@@ -49,7 +51,7 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
     try {
       const t = await api.post('/api/tickets', {
         categoryId: Number(f.categoryId), priority: f.priority || undefined, subject: f.subject.trim(), description: f.description || undefined,
-        investorId: inv?.id, assigneeId: to === 'person' ? f.assigneeId : undefined, watcherIds: watchers.length ? watchers : undefined,
+        investorId: inv?.id, assigneeId: f.assigneeId || undefined, watcherIds: watchers.length ? watchers : undefined,
         amount: f.amount ? Number(f.amount) : undefined, amc: f.amc || undefined, folio: f.folio || undefined, scheme: f.scheme || undefined,
       });
       // Files go up once the ticket exists; one that fails doesn't undo the ticket.
@@ -67,9 +69,10 @@ export default function TicketModal({ investor, prefill, onClose, onSaved }) {
     <Modal title="Raise a ticket" onClose={onClose} wide
       footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-gold" onClick={save} disabled={busy}>{busy ? 'Raising…' : 'Raise ticket'}</button></>}>
       <Field label="Send to">
-        <Seg options={[['ops', 'Operations team'], ['person', 'A colleague']]} value={to} onChange={(v) => { setTo(v); setF((x) => ({ ...x, categoryId: '' })); }} />
+        <Seg options={[['ops', 'Operations team'], ['person', 'A colleague']]} value={to} onChange={(v) => { setTo(v); setF((x) => ({ ...x, categoryId: '', assigneeId: '' })); }} />
       </Field>
       <div className="row2">
+        {to === 'ops' && opsTeam.length > 1 && <Field label="Who in operations?"><Select value={f.assigneeId} onChange={set('assigneeId')} blank="Whoever is least busy" options={opsTeam.map((u) => [u.id, u.full_name])} /></Field>}
         {to === 'person' && <Field label="Who is it for?"><Select value={f.assigneeId} onChange={set('assigneeId')} blank="Choose a person…" options={people.map((u) => [u.id, `${u.full_name} · ${roleName(u.role)}`])} /></Field>}
         <Field label="Type"><Select value={f.categoryId} onChange={set('categoryId')} blank="Choose…" options={shown.map((c) => [c.id, `${c.name} · ${c.sla_hours}h`])} /></Field>
         <Field label="Priority"><Select value={f.priority} onChange={set('priority')} blank="Normal for this type" options={['low', 'medium', 'high', 'critical']} /></Field>
