@@ -3,6 +3,7 @@
 // where they rank, their SIP health, what they did in the period against the team, targets, the clients that need
 // attention, and what was agreed last time.
 const db = require('../../db/pool');
+const { ACTIVE_SQL: TICKET_ACTIVE } = require('../tickets/statuses');
 const insights = require('../insights/service');
 const lists = require('../insights/lists');
 const { scores } = require('../insights/score');
@@ -49,7 +50,7 @@ async function work(rmId, from, to) {
                      coalesce(sum(potential_value) FILTER (WHERE status IN ('open','in_progress')), 0) AS open_value
                 FROM opportunities WHERE owner_user_id = $1`, [rmId, from, to]),
     db.query(`SELECT count(*) FILTER (WHERE raised_by = $1 AND created_at::date BETWEEN $2 AND $3)::int AS raised,
-                     count(*) FILTER (WHERE assigned_to = $1 AND status IN ('open','in_progress','pending_client','pending_amc'))::int AS waiting_on_them,
+                     count(*) FILTER (WHERE assigned_to = $1 AND status IN ${TICKET_ACTIVE})::int AS waiting_on_them,
                      count(*) FILTER (WHERE assigned_to = $1 AND status IN ('open','in_progress','pending_amc') AND due_at < now())::int AS overdue
                 FROM tickets`, [rmId, from, to]),
     db.query(`SELECT count(*) FILTER (WHERE created_at::date BETWEEN $2 AND $3)::int AS created,
