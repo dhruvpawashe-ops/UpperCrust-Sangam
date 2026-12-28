@@ -1,0 +1,103 @@
+'use strict';
+// Parses NJ's "Processed Transaction Detail Report". NJ gives it in two halves: purchases (SIP, PIP, STP in, switch in…)
+// and redemptions (redemption, SWP, STP out, switch out…), with slightly different column names. Columns are found
+// by their header text, so either half, or both in one file, can be loaded. Pure: no DB access.
+const crypto = require('crypto');
+const { readGrid } = require('../imports/detect');
+const { toNumber } = require('../imports/parser');
+const { parseDMY } = require('../../lib/dates');
+const { clean } = require('../../lib/text');
+const { kindOf, directionOf } = require('./kinds');
+
+// NJ numbers: "1,999.90", "-" or blank. A column the file doesn't have stays empty, not zero.
+const num = (v) => { if (v === null || v === undefined) return null; const r = toNumber(v); return r.ok ? r.value : null; };
+const key = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Each field and the header texts NJ uses for it (compared without spaces or punctuation), best match first.
+const FIELDS = {
+  mode:     [/^trxnmode$/],
+  partner:  [/^partneremployee$/, /^partner$/, /^employee$/],
+  group:    [/^group$/],
+  investor: [/^investor$/, /^investorname$/],
+  type:     [/^type$/, /^trxntype$/, /^transactiontype$/],
+  date:     [/^(purchase|redemption|trxn|transaction|switch|swp|stp)date$/, /date$/],
+  folio:    [/^foliono/, /^folio/],
+  scheme:   [/^scheme$/, /^schemename$/],
+  isin:     [/^isin$/],
+  nav:      [/^nav/],
+  units:    [/^(purchase|redemption|redeemed|switch)?units$/, /units$/],
+  amount:   [/^(inv|investment|redemption|redeemed|net|gross|trxn|transaction)?amount/, /amount/],
+  exitLoad: [/^exitload/],
+  tds:      [/^tds/],
+  postDate: [/^postdate$/],
+};
+const REQUIRED = ['investor', 'type', 'date', 'amount'];
+
+function columns(header) {
+  const keys = header.map(key);
+  const col = {};
+  for (const [f, pats] of Object.entries(FIELDS)) {
+    for (const p of pats) {
+      // Don't let a generic pattern grab a column another field already owns ("Post Date" is not the trade date).
+      const i = keys.findIndex((k, j) => p.test(k) && !Object.values(col).includes(j) && !(f === 'date' && /^postdate$/.test(k)));
+      if (i >= 0) { col[f] = i; break; }
+    }
+  }
+  return col;
+}
+
+function sideOf(grid, h) {
+  const top = grid.slice(0, h).flat().filter((c) => typeof c === 'string').join(' ').toLowerCase();
+  if (/redemption|swp|switch ?out|stp ?out/.test(top) && !/switch in/.test(top)) return 'redemption';
+  if (/pip|sip|switch in|ipo/.test(top)) return 'purchase';
+  return null;
+}
+
+function parse(buffer) {
+  const errors = []; const warnings = [];
+  let grid;
+  try { grid = readGrid(buffer); } catch (e) { return { errors: [e.message], warnings, rows: [] }; }
+  const h = grid.findIndex((r, i) => i < 15 && r && r.some((c) => key(c) === 'type') && r.some((c) => key(c) === 'investor'));
+  if (h < 0) return { errors: ['Header row not found (looked for the "Investor" and "Type" columns)'], warnings, rows: [] };
+  const col = columns(grid[h]);
+  for (const f of REQUIRED) if (col[f] === undefined) errors.push(`Missing column: ${f}`);
+  if (errors.length) return { errors, warnings, rows: [] };
+  const side = sideOf(grid, h);
+  const title = String((grid[0] || []).find((c) => typeof c === 'string') || '');
+  const span = title.match(/(\d{2}-\d{2}-\d{4})\s*To\s*(\d{2}-\d{2}-\d{4})/i);
+
+  const rows = []; const seen = new Map(); let bad = 0;
+  for (let i = h + 1; i < grid.length; i++) {
+    const r = grid[i];
+    if (!r || typeof r[0] !== 'number') continue;          // data rows start with a serial number; notes and totals don't
+    const v = (f) => (col[f] === undefined ? null : r[col[f]]);
+    const date = parseDMY(v('date'));
+    const amount = num(v('amount'));
+    const type = clean(v('type'));
+    const investor = clean(v('investor'));
+    if (!date || amount === null || !type || !investor) { bad += 1; continue; }
+    const kind = kindOf(type, side);
+    const row = {
+      txn_date: date, post_date: parseDMY(v('postDate')), kind, direction: directionOf(kind), trxn_type: type,
+      trxn_mode: clean(v('mode')) || null, partner: clean(v('partner')) || null, group_name: clean(v('group')) || null,
+      investor_name: investor, folio: clean(v('folio')) || null, scheme: clean(v('scheme')) || null, isin: clean(v('isin')) || null,
+      nav: num(v('nav')), units: num(v('units')), amount: Math.abs(amount),
+      exit_load: num(v('exitLoad')), tds: num(v('tds')),
+    };
+    // No transaction number in this report: the key is the transaction's own details, plus a count for identical rows.
+    const base = [row.trxn_type, row.txn_date, row.folio, row.isin || row.scheme, row.units, row.amount, investor.toLowerCase()].join('|');
+    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+    row.row_key = crypto.createHash('sha1').update(`${base}|${n}`).digest('hex');
+    rows.push(row);
+  }
+  if (!rows.length) errors.push('No transactions found in the file');
+  if (bad) warnings.push(`${bad} row(s) had no date, amount, type or investor and were skipped`);
+  const dates = rows.map((r) => r.txn_date).sort();
+  const sides = new Set(rows.map((r) => r.direction));
+  return {
+    errors, warnings, rows,
+    side: sides.size > 1 ? 'both' : sides.has('out') ? 'redemption' : 'purchase',
+    from: (span && parseDMY(span[1])) || dates[0] || null, to: (span && parseDMY(span[2])) || dates[dates.length - 1] || null,
+  };
+}
+
+module.exports = { parse, columns };
