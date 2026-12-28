@@ -19,6 +19,11 @@ import { TICKET_ACTIVE } from '../lib/labels';
 
 const EVENT_WORD = { edited: 'Edited', watchers_added: 'People added', file_added: 'File added', file_removed: 'File removed', reopened: 'Reopened' };
 
+// People a ticket can be handed to: the operations team first, then everyone else.
+const OPS_ROLES = ['ops_executive', 'ops_manager'];
+const handOver = (dir) => [...dir].sort((a, b) => OPS_ROLES.includes(b.role) - OPS_ROLES.includes(a.role) || a.full_name.localeCompare(b.full_name))
+  .map((u) => [u.id, OPS_ROLES.includes(u.role) ? `${u.full_name} · Operations` : u.full_name]);
+
 export default function TicketDetail() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -69,7 +74,7 @@ export default function TicketDetail() {
             <dl className="kv" style={{ marginTop: 8 }}>
               <dt>Client</dt><dd>{t.investor ? <span className="link" onClick={() => nav(`/clients/${t.investor_id}`)}>{t.investor}</span> : '—'}</dd>
               <dt>Client's RM</dt><dd>{t.rm_name || '—'}</dd>
-              <dt>With</dt><dd>{perms.work && active ? <Select value={t.assigned_to || ''} onChange={assign} blank="Unassigned" options={directory.map((u) => [u.id, u.full_name])} /> : t.assignee || 'Unassigned'}</dd>
+              <dt>With</dt><dd>{perms.work && active ? <Select value={t.assigned_to || ''} onChange={assign} blank="Unassigned" options={handOver(directory)} /> : t.assignee || 'Unassigned'}</dd>
               <dt>Raised by</dt><dd>{t.raised_by_name}</dd>
               <dt>Due</dt><dd>{fdt(t.due_at)}</dd>
               {t.amount && <><dt>Amount</dt><dd>{fc(t.amount)}</dd></>}

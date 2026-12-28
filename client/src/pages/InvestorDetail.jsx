@@ -12,6 +12,7 @@ import LogActivity from '../components/domain/LogActivity';
 import TaskModal from '../components/domain/TaskModal';
 import TicketModal from '../components/domain/TicketModal';
 import CloseAction from '../components/domain/CloseAction';
+import { isAlert, words } from '../components/domain/actionWords';
 import ProfileForm from '../components/domain/ProfileForm';
 import Holdings from '../components/domain/Holdings';
 import Brief from '../components/domain/Brief';
@@ -114,8 +115,9 @@ export default function InvestorDetail() {
               { key: 'x', label: '', render: (o) => (['open', 'in_progress'].includes(o.status) && can('sales.work') ? (
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'log', opp: o })}>Log</button>
-                  <button className="btn btn-green btn-xs" onClick={() => setModal({ k: 'converted', opp: { ...o, investor: i.name } })}>Won</button>
-                  <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'lost', opp: { ...o, investor: i.name } })}>Lost</button>
+                  <button className="btn btn-green btn-xs" onClick={() => setModal({ k: 'converted', opp: { ...o, investor: i.name } })}>{words(o, 'converted').button}</button>
+                  {isAlert(o) ? <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'dismissed', opp: { ...o, investor: i.name } })}>{words(o, 'dismissed').button}</button>
+                    : <button className="btn btn-ghost btn-xs" onClick={() => setModal({ k: 'lost', opp: { ...o, investor: i.name } })}>Lost</button>}
                 </div>) : null) },
             ]} />
         )}
@@ -150,7 +152,7 @@ export default function InvestorDetail() {
       {modal?.k === 'log' && <LogActivity investor={i} opportunity={modal.opp} onClose={() => setModal(null)} onSaved={reload} />}
       {modal?.k === 'task' && <TaskModal investor={i} onClose={() => setModal(null)} onSaved={reload} />}
       {modal?.k === 'ticket' && <TicketModal investor={i} onClose={() => setModal(null)} onSaved={reload} />}
-      {(modal?.k === 'converted' || modal?.k === 'lost') && <CloseAction opp={modal.opp} status={modal.k} onClose={() => setModal(null)} onSaved={reload} />}
+      {['converted', 'lost', 'dismissed'].includes(modal?.k) && <CloseAction opp={modal.opp} status={modal.k} onClose={() => setModal(null)} onSaved={reload} />}
     </AppShell>
   );
 }

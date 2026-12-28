@@ -25,7 +25,7 @@ function Mix({ classes }) {
 function summary(d) {
   const lines = [`${d.title} — wealth summary (${today()})`, `Total wealth: ${fc(d.wealth)}`,
     ...d.classes.map((c) => `• ${c.name}: ${fc(c.value)} (${pct(c.share, 0)})`)];
-  if (d.mf.value) lines.push(`Mutual funds: invested ${fc(d.mf.invested)}, gain ${fc(d.mf.gain)}, XIRR ${pct(d.mf.xirr, 1)}, SIP ${fc(d.mf.sip)}/month`);
+  if (d.mf.value) lines.push(`Mutual funds: invested ${fc(d.mf.invested)}, gain ${fc(d.mf.gain)}, XIRR ${pct(d.mf.xirr, 1)}${d.mf.xirrAsOn ? ` (NJ, ${fdate(d.mf.xirrAsOn)})` : ''}, SIP ${fc(d.mf.sip)}/month`);
   if (d.cover.length) lines.push(`Insurance cover: ${d.cover.map((c) => `${c.name} ${fc(c.value)}`).join(', ')}`);
   lines.push('', `${d.rm.name || 'UpperCrust Wealth'} · UpperCrust Wealth`);
   return lines.join('\n');
@@ -75,11 +75,12 @@ export default function WealthCard() {
               <div><span>Current value</span><b>{fc(d.mf.value)}</b></div>
               <div><span>Invested</span><b>{fc(d.mf.invested)}</b></div>
               <div><span>Gain</span><b className={d.mf.gain < 0 ? 'neg' : 'pos'}>{fc(d.mf.gain)}</b></div>
-              <div><span>Return (XIRR)</span><b>{pct(d.mf.xirr, 1)}</b></div>
+              <div><span>XIRR{d.mf.xirrAsOn ? ` · ${fdate(d.mf.xirrAsOn)}` : ''}</span><b>{pct(d.mf.xirr, 1)}</b></div>
               {d.mf.sip > 0 && <div><span>Monthly SIP</span><b>{fc(d.mf.sip)}</b></div>}
             </div>
             <div className="wc-split"><i style={{ width: `${(100 * d.mf.equity) / d.mf.value}%` }} /></div>
             <div className="wc-split-l"><span>Equity {fc(d.mf.equity)} · {pct((100 * d.mf.equity) / d.mf.value, 0)}</span><span>Debt & others {fc(d.mf.debt)}</span></div>
+            {d.mf.xirr !== null && <p className="wc-note">XIRR is taken from NJ{d.mf.xirrAsOn ? ` as of ${fdate(d.mf.xirrAsOn)}` : ''}. It counts each SIP, purchase and redemption on its own date. The “annualised return” on NJ’s valuation report is a different measure, so the two figures will differ.</p>}
           </section>
         )}
 

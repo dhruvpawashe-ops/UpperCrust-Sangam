@@ -8,6 +8,7 @@ import { ChartCard, BarChart, FADED, PALETTE } from '../components/ui/Charts';
 import { Dot, Select, Tier } from '../components/ui/bits';
 import InvestorDrawer from '../components/domain/InvestorDrawer';
 import LogActivity from '../components/domain/LogActivity';
+import { isAlert, words } from '../components/domain/actionWords';
 import CloseAction from '../components/domain/CloseAction';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -59,9 +60,12 @@ export default function Actions() {
             { key: 'x', label: '', render: (r) => (['open', 'in_progress'].includes(r.status) ? (
               <div style={{ display: 'flex', gap: 4 }} onClick={(e) => e.stopPropagation()}>
                 <button className="btn btn-ghost btn-xs" onClick={() => setModal({ kind: 'log', opp: r })}>Log</button>
-                <button className="btn btn-green btn-xs" onClick={() => setModal({ kind: 'converted', opp: r })}>Won</button>
-                <button className="btn btn-ghost btn-xs" onClick={() => setModal({ kind: 'lost', opp: r })}>Lost</button>
-                {r.kind !== 'alert' && <button className="btn btn-ghost btn-xs" title="Not relevant" onClick={() => setModal({ kind: 'dismissed', opp: r })}>✕</button>}
+                <button className="btn btn-green btn-xs" onClick={() => setModal({ kind: 'converted', opp: r })}>{words(r, 'converted').button}</button>
+                {isAlert(r) ? <button className="btn btn-ghost btn-xs" onClick={() => setModal({ kind: 'dismissed', opp: r })}>{words(r, 'dismissed').button}</button>
+                  : <>
+                    <button className="btn btn-ghost btn-xs" onClick={() => setModal({ kind: 'lost', opp: r })}>Lost</button>
+                    <button className="btn btn-ghost btn-xs" title="Not relevant" onClick={() => setModal({ kind: 'dismissed', opp: r })}>✕</button>
+                  </>}
               </div>) : null) },
           ]}
           footer={<Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => set({ page: String(p) }, { keepPage: true })} />} />

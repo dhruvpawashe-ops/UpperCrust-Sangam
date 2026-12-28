@@ -38,7 +38,7 @@ function SalesHome({ title }) {
   const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const today = events.filter((e) => new Date(e.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === todayKey);
   const at = (d) => new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
-  const sipb = sips?.period && { clients: sips.debits?.bounced_clients || 0, amount: sips.debits?.bounced_amount, label: `${fdate(sips.period.from)} – ${fdate(sips.period.to)}` };
+  const sipb = sips?.period && { clients: sips.debits?.open_clients ?? sips.debits?.bounced_clients ?? 0, amount: sips.debits?.bounced_amount, label: `${fdate(sips.period.from)} – ${fdate(sips.period.to)}` };
   const fy = ins.batch?.salesFy?.label || 'report FY';
   const b = ov.book;
   const tiers = TIER_ORDER.map((t) => ov.tiers.find((x) => x.tier === t) || { tier: t, n: 0, aum: 0 });
@@ -66,7 +66,7 @@ function SalesHome({ title }) {
           onClick: () => nav(today.length === 1 ? `/feed#${today[0].id}` : '/feed') },
         tix.for_me > 0 && { icon: Ticket, tone: tix.for_me_late ? 'red' : '', title: `${num(tix.for_me)} ${tix.for_me === 1 ? "ticket" : "tickets"} waiting for you`, sub: tix.for_me_late ? `${num(tix.for_me_late)} past their deadline` : 'Open your tickets', onClick: () => nav('/requests') },
         due.length > 0 && { icon: CalendarClock, tone: 'amb', title: `${num(due.length)} maturities & renewals coming up`, sub: `Next: ${due[0].client} — ${due[0].event.toLowerCase()} ${fdate(due[0].on_date)}`, onClick: () => nav('/growth?tab=lists&list=due') },
-        sipb?.clients > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(sipb.clients)} clients had a SIP bounce`, sub: `${fc(sipb.amount)} missed in ${sipb.label} — call before the next date`, onClick: () => nav('/sips?tab=bounces') },
+        sipb?.clients > 0 && { icon: AlertTriangle, tone: 'red', title: `${num(sipb.clients)} ${sipb.clients === 1 ? 'client' : 'clients'} with a SIP bounce to sort out`, sub: `Bounces in ${sipb.label} not yet paid or sorted — call before the next date`, onClick: () => nav('/sips?tab=bounces') },
         lists.birthday?.n > 0 && { icon: Gift, tone: 'gold', title: `${num(lists.birthday.n)} client birthdays this week`, sub: 'Send a wish on WhatsApp', onClick: () => nav('/growth?tab=lists&list=birthday') },
         lists.minor?.n > 0 && { icon: UserCheck, tone: 'amb', title: `${num(lists.minor.n)} minors turn 18 in 90 days`, sub: 'Move KYC, bank and SIPs to the adult', onClick: () => nav('/growth?tab=lists&list=minor') },
         lists.stepup?.n > 0 && { icon: ChevronsUp, tone: 'grn', title: `${num(lists.stepup.n)} SIP anniversaries this month`, sub: `Ask for a step-up — up to +${fc(lists.stepup.value)}/month`, onClick: () => nav('/growth?tab=lists&list=stepup') },
