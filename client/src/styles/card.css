@@ -69,3 +69,4 @@
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @media (max-width: 640px) { .wc-bar .grow { display: none; } .wc-bar .btn:first-child { margin-right: auto; } }
+.wc-note { font-size: 11.5px; color: var(--ink3); margin: 10px 0 0; line-height: 1.5; }
