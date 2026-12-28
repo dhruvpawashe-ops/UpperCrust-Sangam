@@ -6,12 +6,13 @@ const TIER = { platinum: 'bdg-plat', gold: 'bdg-tgold', silver: 'bdg-silver', br
 export const Tier = ({ t }) => (t ? <span className={`bdg ${TIER[t] || 'bdg-gray'}`}>{label(t)}</span> : null);
 
 const STATUS = {
-  open: 'bdg-amb', in_progress: 'bdg-gold', pending_client: 'bdg-gray', pending_amc: 'bdg-gray', resolved: 'bdg-grn', closed: 'bdg-grn',
+  open: 'bdg-amb', in_progress: 'bdg-gold', pending_client: 'bdg-gray', pending_rm: 'bdg-blue', pending_amc: 'bdg-gray', resolved: 'bdg-grn', closed: 'bdg-grn',
   cancelled: 'bdg-gray', converted: 'bdg-grn', lost: 'bdg-red', expired: 'bdg-gray', dismissed: 'bdg-gray', done: 'bdg-grn', won: 'bdg-grn',
   validated: 'bdg-gold', committed: 'bdg-grn', rejected: 'bdg-red', reverted: 'bdg-red', discarded: 'bdg-gray', checked: 'bdg-blue', superseded: 'bdg-gray',
   pending: 'bdg-amb', verified: 'bdg-grn', flagged: 'bdg-red', live: 'bdg-grn', completed: 'bdg-gray',
 };
-export const Status = ({ s, text }) => <span className={`bdg ${STATUS[s] || 'bdg-gray'}`}>{text || label(s)}</span>;
+const WORDS = { pending_client: 'Waiting on client', pending_rm: 'Waiting on RM', pending_amc: 'Waiting on AMC' };
+export const Status = ({ s, text }) => <span className={`bdg ${STATUS[s] || 'bdg-gray'}`}>{text || WORDS[s] || label(s)}</span>;
 export const Pri = ({ p }) => <span className={`bdg ${{ critical: 'bdg-red', high: 'bdg-amb', medium: 'bdg-gold' }[p] || 'bdg-gray'}`}>{label(p)}</span>;
 export const Dot = ({ p }) => <span className={`pdot p${p}`} title={['', 'Urgent', 'Soon', 'When possible'][p]} />;
 
