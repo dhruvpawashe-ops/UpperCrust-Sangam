@@ -22,7 +22,11 @@ function Split({ parts }) {
   );
 }
 
+// NJ sends tags as one comma-separated text, e.g. "Behaviour - Disciplined, Connect - Only Digital".
+const tagsOf = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((t) => String(t).trim()).filter(Boolean);
+
 export default function NjProfile({ i }) {
+  const tags = tagsOf(i.nj_tags);
   if (!i.ucc?.length && i.debt_aum === null && !i.dob) return null; // only Business Insight loaded so far
   const years = age(i.dob);
   const equity = Number(i.equity_aum) || 0;
@@ -44,7 +48,7 @@ export default function NjProfile({ i }) {
         <Row k="With NJ for" v={i.nj_account_years && `${Number(i.nj_account_years).toFixed(1)} years`} />
         <Row k="Anniversary" v={i.anniversary && fdate(i.anniversary)} />
       </dl>
-      {(i.nj_tags || []).length > 0 && <div className="chips" style={{ marginTop: 8 }}>{i.nj_tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+      {tags.length > 0 && <div className="chips" style={{ marginTop: 8 }}>{tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
       <div className="eyebrow" style={{ marginTop: 12 }}>Money split (mutual funds)</div>
       <Split parts={parts} />
       <dl className="kv" style={{ marginTop: 8 }}>
