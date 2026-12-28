@@ -14,7 +14,7 @@ import RmDrawer from '../components/domain/RmDrawer';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { ago, cr, fc, fdate, label, num, SALES_ROLES, TIER_ORDER } from '../lib/formatters';
-import { FEED_KINDS, TIER_COLORS } from '../lib/labels';
+import { FEED_KINDS, TICKET_ACTIVE, TIER_COLORS } from '../lib/labels';
 
 const sales = (r) => SALES_ROLES.includes(r.role);
 
@@ -41,7 +41,7 @@ export default function Command() {
   const [rLabel, rVal, rFmt] = RANK[rank];
   const covRows = [...cov.byRm].filter((r) => r.clients > 0).sort((x, y) => y.clients - x.clients);
   const qMet = covRows.reduce((s, r) => s + r.met, 0); const qAll = covRows.reduce((s, r) => s + r.clients, 0);
-  const activeTickets = ops.byStatus.filter((s) => ['open', 'in_progress', 'pending_client', 'pending_amc'].includes(s.status)).reduce((s, x) => s + x.n, 0);
+  const activeTickets = ops.byStatus.filter((s) => TICKET_ACTIVE.includes(s.status)).reduce((s, x) => s + x.n, 0);
   const live = contests.contests.filter((c) => c.phase === 'running');
   const openRm = (id) => { const r = lb.rows.find((x) => x.id === id); if (r) setRm(r); };
 

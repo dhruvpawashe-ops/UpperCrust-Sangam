@@ -70,7 +70,7 @@ export default function Investors() {
         <Select value={f.tier} onChange={(v) => set({ tier: v })} blank="All tiers" options={TIER_ORDER} />
         {isManager() && <Select value={f.unassigned ? '__house' : f.ownerId} onChange={(v) => set(v === '__house' ? { unassigned: 'true', ownerId: undefined } : { ownerId: v, unassigned: undefined })} blank="All RMs"
           options={[['__house', 'House accounts (no RM)'], ...salesPeople.map((u) => [u.id, u.full_name])]} />}
-        <Select value={f.sort} onChange={(v) => set({ sort: v })} blank="Sort: AUM" options={[['sip', 'Sort: SIP'], ['gain', 'Sort: gain'], ['xirr', 'Sort: XIRR'], ['name', 'Sort: name'], ['contacted', 'Sort: least recently contacted']]} />
+        <Select value={f.sort} onChange={(v) => set({ sort: v })} blank="Sort: AUM" options={[['sip', 'Sort: SIP'], ['gain', 'Sort: gain'], ['xirr', 'Sort: XIRR'], ['sip_pct', 'Sort: SIP AUM %'], ['name', 'Sort: name'], ['contacted', 'Sort: least recently contacted']]} />
         <Select value={f.inFeed} onChange={(v) => set({ inFeed: v })} blank="In latest NJ report" options={[['all', 'Include left NJ feed']]} />
         <button className="btn btn-sm" disabled={!d?.total} title="Every client matching these filters, with PAN, mobile, birthday and all NJ figures"
           onClick={() => download('/api/investors/export.xlsx', { ...f, page: undefined }, 'Clients.xlsx').catch((e) => toast.error(e.message))}><Download />Excel ({num(d?.total)})</button>
@@ -84,6 +84,7 @@ export default function Investors() {
             { key: 'total_aum', label: 'AUM', align: 'r', sort: true, render: (r) => fc(r.total_aum) },
             { key: 'equity_pct', label: 'Equity', align: 'r', sort: true, render: (r) => pct(r.equity_pct, 0) },
             { key: 'live_sip', label: 'SIP', align: 'r', sort: true, render: (r) => fc(r.live_sip) },
+            { key: 'sip_pct', label: 'SIP AUM %', align: 'r', sort: true, render: (r) => <span title={r.sip_aum ? `${fc(r.sip_aum)} of the MF book built through SIPs` : 'No SIP-built AUM'}>{pct(r.sip_pct, 0)}</span> },
             { key: 'xirr', label: 'XIRR', align: 'r', sort: true, render: (r) => <span className={r.xirr < 8 ? 'neg' : ''}>{pct(r.xirr, 1)}</span> },
             { key: 'gain', label: 'Gain', align: 'r', sort: true, render: (r) => <span className={r.gain < 0 ? 'neg' : ''}>{fc(r.gain)}</span> },
             { key: 'last_contacted_at', label: 'Last contact', render: (r) => <span className={!r.last_contacted_at ? 'muted' : ''}>{ago(r.last_contacted_at)}</span> },

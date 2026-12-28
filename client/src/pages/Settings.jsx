@@ -18,8 +18,8 @@ export default function Settings() {
   const [f, set] = useFilters({ tab: 'people' });
   const branches = useApi(() => api.get('/api/org/branches'), []);
   return (
-    <AppShell title="Settings" subtitle="People, NJ name mapping, branches, service SLAs, the review questionnaire, feed milestones and the audit trail">
-      <Tabs value={f.tab} onChange={(t) => set({ tab: t })} tabs={[['people', 'People'], ['codes', 'NJ name mapping'], ['branches', 'Branches'], ['sla', 'Service SLAs'], ['review', 'Review questionnaire'], ['milestones', 'Milestones'], ...(can('audit.read') ? [['audit', 'Audit trail']] : [])]} />
+    <AppShell title="Settings" subtitle="People, NJ name mapping, branches, request types and who handles them, the review questionnaire, milestones and the audit trail">
+      <Tabs value={f.tab} onChange={(t) => set({ tab: t })} tabs={[['people', 'People'], ['codes', 'NJ name mapping'], ['branches', 'Branches'], ['sla', 'Request types'], ['review', 'Review questionnaire'], ['milestones', 'Milestones'], ...(can('audit.read') ? [['audit', 'Audit trail']] : [])]} />
       <div style={{ marginTop: 12 }}>
         {f.tab === 'people' && <People branches={branches.data || []} />}
         {f.tab === 'codes' && <Codes />}

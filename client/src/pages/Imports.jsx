@@ -15,6 +15,8 @@ import { cr, fdate, fdt } from '../lib/formatters';
 import ReportPreview from '../components/imports/ReportPreview';
 import SipPreview from '../components/imports/SipPreview';
 import SipHistory from '../components/imports/SipHistory';
+import TxnPreview from '../components/imports/TxnPreview';
+import TxnHistory from '../components/imports/TxnHistory';
 import CrossCheck from '../components/imports/CrossCheck';
 import ClientReportTable from '../components/imports/ClientReportTable';
 import UploadBox from '../components/imports/UploadBox';
@@ -34,7 +36,8 @@ export default function Imports() {
   const [staged, setStaged] = useState(null);
   const { data, reload } = useApi(() => api.get('/api/imports'), []);
   const sips = useApi(() => api.get('/api/sips/batches'), []);
-  const reloadAll = () => { reload(); sips.reload(); };
+  const txns = useApi(() => api.get('/api/transactions/batches'), []);
+  const reloadAll = () => { reload(); sips.reload(); txns.reload(); };
   const manage = can('imports.manage');
   const report = reportOf(tab);
 
@@ -50,8 +53,9 @@ export default function Imports() {
   };
   const done = () => { setStaged(null); reloadAll(); };
 
-  if (!data || !sips.data) return <AppShell title="NJ data upload"><Spinner /></AppShell>;
+  if (!data || !sips.data || !txns.data) return <AppShell title="NJ data upload"><Spinner /></AppShell>;
   const sipRows = sips.data.map((b) => ({ ...b, kind: 'sip_report' }));
+  const txnRows = txns.data.map((b) => ({ ...b, kind: 'txn_report' }));
   const lists = data.filter((b) => b.source === 'nj_investor_list');
   const bis = data.filter((b) => b.source !== 'nj_investor_list');
   const committed = data.filter((b) => b.status === 'committed').sort((a, b) => a.as_on_date.localeCompare(b.as_on_date));
@@ -61,14 +65,15 @@ export default function Imports() {
     list: newest(lists.filter((b) => b.status === 'committed')),
     sip: newest(sipRows.filter((b) => b.status === 'committed')),
     bi: newest(bis.filter((b) => ['committed', 'checked', 'superseded'].includes(b.status))),
+    txn: newest(txnRows.filter((b) => b.status === 'committed')),
   };
-  const waiting = [...data, ...sipRows].filter((b) => b.status === 'validated');
+  const waiting = [...data, ...sipRows, ...txnRows].filter((b) => b.status === 'validated');
   const pending = !staged && waiting.find((b) => kindOf(b) === tab);
   const elsewhere = waiting.find((b) => kindOf(b) !== tab);
   const mine = staged && kindOf(staged) === tab ? staged : null;
 
   return (
-    <AppShell title="NJ data upload" subtitle="Each month: 1 Investor List → 2 SIP report → 3 Business Insight">
+    <AppShell title="NJ data upload" subtitle="Each month: 1 Investor List → 2 SIP report → 3 Business Insight → 4 Transactions">
       <MonthStatus last={last} value={tab} onPick={(k) => { setStaged(null); setTab(k); }} />
       <Notice>{report.what}</Notice>
       {tab === 'sip' && !last.list && <Notice tone="red">Upload the Investor List first — SIPs are matched to its clients.</Notice>}
@@ -78,7 +83,7 @@ export default function Imports() {
       {elsewhere && manage && <div className="notice">A {reportOf(kindOf(elsewhere)).label} uploaded {fdt(elsewhere.uploaded_at)} is also waiting.
         <span className="link" style={{ marginLeft: 8 }} onClick={() => { setStaged(null); setTab(kindOf(elsewhere)); }}>Open its tab</span></div>}
 
-      {mine && (mine.kind === 'sip_report' ? <SipPreview batch={mine} onDone={done} />
+      {mine && (mine.kind === 'sip_report' ? <SipPreview batch={mine} onDone={done} /> : mine.kind === 'txn_report' ? <TxnPreview batch={mine} onDone={done} />
         : mine.status === 'checked' ? <CrossCheck batch={mine} onDone={done} /> : <ReportPreview batch={mine} onDone={done} />)}
       {manage && !mine && <UploadBox report={report} busy={busy} onFile={upload} />}
 
@@ -92,6 +97,7 @@ export default function Imports() {
         <ClientReportTable title="Investor List uploads" rows={lists} latestId={latest?.id} manage={manage} onOpen={setStaged} onChange={reloadAll} />
       </>)}
       {tab === 'sip' && <SipHistory rows={sips.data} manage={manage} canRevert={can('users.manage')} onChange={reloadAll} />}
+      {tab === 'txn' && <TxnHistory rows={txns.data} canRevert={can('users.manage')} onChange={reloadAll} />}
       {tab === 'bi' && <ClientReportTable title="Business Insight uploads" rows={bis} latestId={latest?.id} manage={manage} onOpen={setStaged} onChange={reloadAll} />}
 
       {latest && <div className="small muted">Client data as on {fdate(latest.as_on_date)}. <span className="link" onClick={() => nav('/today')}>See what changed →</span></div>}

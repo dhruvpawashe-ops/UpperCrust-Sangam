@@ -6,7 +6,7 @@ import KPICard from '../components/ui/KPICard';
 import Spinner from '../components/ui/Spinner';
 import DataTable from '../components/ui/DataTable';
 import { ChartCard, BarChart, DonutChart, PALETTE } from '../components/ui/Charts';
-import { Inbox, Layers, Send } from 'lucide-react';
+import { Hourglass, Inbox, Layers, Send } from 'lucide-react';
 import { Pri, Seg, Select, Status, Tabs } from '../components/ui/bits';
 import TicketModal from '../components/domain/TicketModal';
 import { api } from '../lib/api';
@@ -22,7 +22,7 @@ export default function Tickets() {
   const [f, set] = useFilters({ view: 'active', box: 'mine' });
   const [q, setQ] = useState('');
   const [modal, setModal] = useState(false);
-  const query = { ...f, box: undefined, mine: f.box === 'mine' || undefined, raisedByMe: f.box === 'raised' || undefined };
+  const query = { ...f, box: undefined, mine: f.box === 'mine' || undefined, raisedByMe: f.box === 'raised' || undefined, waitingOnMe: f.box === 'waiting' || undefined };
   const { data, reload } = useApi(() => api.get('/api/tickets', query), [JSON.stringify(f)]);
   const cats = useApi(() => api.get('/api/tickets/categories'), []);
   const all = data || [];
@@ -34,7 +34,7 @@ export default function Tickets() {
   return (
     <AppShell title="Tickets" subtitle="Raise a ticket to operations or any colleague"
       actions={can('tickets.raise') && <button className="btn btn-gold btn-sm" onClick={() => setModal(true)}>+ Raise ticket</button>}>
-      <Tabs sub value={f.box} onChange={(v) => set({ box: v })} tabs={[['mine', 'For me', Inbox], ['raised', 'Raised by me', Send], ['all', 'Everything I can see', Layers]]} />
+      <Tabs sub value={f.box} onChange={(v) => set({ box: v })} tabs={[['mine', 'For me', Inbox], ['waiting', 'Waiting on me', Hourglass], ['raised', 'Raised by me', Send], ['all', 'Everything I can see', Layers]]} />
       <div className="toolbar" style={{ marginTop: 12 }}>
         <Seg options={[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']]} value={f.view} onChange={(v) => set({ view: v, status: undefined })} />
 
@@ -47,7 +47,7 @@ export default function Tickets() {
           <KPICard label="In this view" value={num(all.length)} variant="gold" onClick={() => set({ breached: undefined, status: undefined })} active={!f.breached && !f.status} />
           <KPICard label="Past SLA" value={num(breached)} variant="red" onClick={() => set({ breached: f.breached ? undefined : 'true' })} active={!!f.breached} />
           <KPICard label="Unassigned" value={num(all.filter((t) => !t.assignee && TICKET_ACTIVE.includes(t.status)).length)} variant="amb" />
-          <KPICard label="Waiting on client / AMC" value={num(all.filter((t) => ['pending_client', 'pending_amc'].includes(t.status)).length)} sub="SLA clock paused" />
+          <KPICard label="Waiting on client / RM / AMC" value={num(all.filter((t) => ['pending_client', 'pending_rm', 'pending_amc'].includes(t.status)).length)} sub="Clock paused for client and RM" />
         </div>
         {all.length > 0 && (
           <div className="g12" style={{ marginBottom: 14 }}>
@@ -60,7 +60,7 @@ export default function Tickets() {
             </ChartCard>
           </div>
         )}
-        <DataTable rows={rows} onRowClick={(t) => nav(`/requests/${t.id}`)} empty={f.box === 'mine' ? 'Nothing waiting for you.' : 'No tickets here.'}
+        <DataTable rows={rows} onRowClick={(t) => nav(`/requests/${t.id}`)} empty={f.box === 'mine' ? 'Nothing waiting for you.' : f.box === 'waiting' ? 'Operations aren’t waiting on you for anything.' : 'No tickets here.'}
           cols={[
             { key: 'number', label: '#', sort: true, render: (t) => <b>{t.number}</b> },
             { key: 'subject', label: 'Request', render: (t) => <><div>{t.subject}</div><div className="small muted">{t.category}</div></> },
