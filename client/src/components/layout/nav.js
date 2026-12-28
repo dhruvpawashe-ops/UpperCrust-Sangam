@@ -1,7 +1,7 @@
 // What each person sees in the sidebar. Kept short on purpose: daily work first, admin last.
 // perm: checked with can(); hideFor: roles that should not see the item (e.g. "My growth" for people without a client book).
 import {
-  Gauge, LifeBuoy, MessagesSquare, UsersRound, Zap, Sun, Repeat, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
+  ArrowLeftRight, Gauge, LifeBuoy, MessagesSquare, UsersRound, Zap, Sun, Repeat, ListChecks, CalendarCheck, Ticket, Sparkles, Users, Layers, TrendingUp, Trophy, BarChart3, UploadCloud, Settings,
 } from 'lucide-react';
 
 const LEADERS = ['admin', 'head', 'management'];
@@ -25,6 +25,7 @@ export const NAV = [
   { group: 'Clients', items: [
     { label: 'Clients', icon: Users, href: '/clients', perm: 'investors.read', hint: 'Every investor and family' },
     { label: 'Cross-sell', icon: Layers, href: '/cross-sell', perm: 'sales.work', hint: 'Insurance, PMS, FD gaps' },
+    { label: 'Transactions', icon: ArrowLeftRight, href: '/transactions', perm: 'investors.read', hint: 'Redemptions, SWP, STP and switches' },
   ] },
   { group: 'Performance', items: [
     { label: 'My team', icon: UsersRound, href: '/my-team', perm: 'team.juniors', onlyFor: ['senior_rm'], hint: 'How the RMs who report to you are doing' },
@@ -33,7 +34,7 @@ export const NAV = [
     { label: 'Contests', icon: Trophy, href: '/contests', perm: 'contests.manage', hint: 'Competitions among RMs' },
   ] },
   { group: 'Admin', items: [
-    { label: 'NJ data upload', icon: UploadCloud, href: '/data', perm: ['imports.view', 'imports.manage'], hint: 'Investor List, SIP report, Business Insight' },
+    { label: 'NJ data upload', icon: UploadCloud, href: '/data', perm: ['imports.view', 'imports.manage'], hint: 'Investor List, SIP report, Business Insight, transactions' },
     { label: 'Settings', icon: Settings, href: '/settings', perm: 'users.manage', hint: 'People, mapping, SLAs, questions' },
   ] },
   { group: 'Help', items: [

@@ -18,7 +18,7 @@ export default function Sidebar({ mobileOpen, onCloseMobile, onJump, onHelp }) {
   const toggle = (g) => setClosed((c) => { const n = { ...c, [g]: !c[g] }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const [badges, setBadges] = useState({});
   useEffect(() => {
-    const load = () => api.get('/api/tickets/summary').then((r) => setBadges({ tickets: r.for_me })).catch(() => {});
+    const load = () => api.get('/api/tickets/summary').then((r) => setBadges({ tickets: r.for_me + (r.waiting_on_me || 0) })).catch(() => {});
     load(); const t = setInterval(load, 60_000); return () => clearInterval(t);
   }, [location.pathname]);
   const go = (href) => { navigate(href); onCloseMobile?.(); };
