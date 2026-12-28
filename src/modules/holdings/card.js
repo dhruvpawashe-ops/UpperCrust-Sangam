@@ -14,7 +14,7 @@ const n = (v) => Number(v) || 0;
 
 async function members(ids) {
   const { rows } = await db.query(
-    `SELECT i.id, i.name, i.tier, i.mf_aum, i.total_aum, i.equity_aum, i.total_investment, i.xirr, i.live_sip, i.nj_age_years,
+    `SELECT i.id, i.name, i.tier, i.mf_aum, i.total_aum, i.equity_aum, i.total_investment, i.xirr, i.xirr_as_on, i.live_sip, i.nj_age_years,
             i.household_id, h.name AS family, u.full_name AS rm_name, u.phone AS rm_phone, u.email AS rm_email
        FROM investors i LEFT JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.owner_user_id
       WHERE i.id = ANY($1) ORDER BY i.total_aum DESC`, [ids]);
@@ -24,12 +24,15 @@ async function members(ids) {
 function build(people, holdings, asOn) {
   const classes = {}; const cover = {};
   const put = (k, v) => { if (v > 0) classes[k] = (classes[k] || 0) + v; };
-  let mfInvested = 0; let weighted = 0; let xirrBase = 0; let equity = 0;
+  let mfInvested = 0; let weighted = 0; let xirrBase = 0; let equity = 0; let xirrAsOn = null;
   for (const p of people) {
     put('Mutual funds', n(p.mf_aum));
     put('PMS', Math.max(n(p.total_aum) - n(p.mf_aum), 0));
     mfInvested += n(p.total_investment); equity += n(p.equity_aum);
-    if (p.xirr !== null && n(p.mf_aum) > 0) { weighted += n(p.xirr) * n(p.mf_aum); xirrBase += n(p.mf_aum); }
+    if (p.xirr !== null && n(p.mf_aum) > 0) {
+      weighted += n(p.xirr) * n(p.mf_aum); xirrBase += n(p.mf_aum);
+      if (p.xirr_as_on && (!xirrAsOn || p.xirr_as_on < xirrAsOn)) xirrAsOn = p.xirr_as_on;
+    }
   }
   let otherInvested = 0; let liabilities = 0; let premiums = 0;
   const active = holdings.filter((h) => h.status === 'active');
@@ -46,7 +49,7 @@ function build(people, holdings, asOn) {
     asOn,
     wealth, liabilities, net: wealth - liabilities,
     classes: Object.entries(classes).map(([name, value]) => ({ name, value, share: wealth ? (100 * value) / wealth : 0 })).sort((a, b) => b.value - a.value),
-    mf: { value: mf, invested: mfInvested, gain: mf - mfInvested, xirr: xirrBase ? weighted / xirrBase : null,
+    mf: { value: mf, invested: mfInvested, gain: mf - mfInvested, xirr: xirrBase ? weighted / xirrBase : null, xirrAsOn,
       sip: people.reduce((a, p) => a + n(p.live_sip), 0), equity, debt: Math.max(mf - equity, 0) },
     cover: Object.entries(cover).map(([name, value]) => ({ name, value })), premiums,
     invested: mfInvested + otherInvested,
