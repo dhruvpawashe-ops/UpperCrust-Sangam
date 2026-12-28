@@ -72,6 +72,16 @@ async function sync(c, { asOn, batchId, events = [] }) {
       return { id: o.id, status };
     });
 
+  // Alerts the data has since answered: a stopped SIP that is running again needs no "save the SIP" call.
+  const settled = open.filter((o) => o.persistent && o.type === 'SIP_STOPPED' && !desired.has(`${o.investor_id}|${o.type}`)
+    && Number(invById.get(o.investor_id)?.live_sip) > 0).map((o) => o.id);
+  if (settled.length) {
+    await c.query(
+      `UPDATE opportunities SET status = 'converted', closed_at = now(), system_closed = true, closed_batch = $2,
+              closed_reason = 'The SIP is running again per the latest NJ data', updated_at = now()
+        WHERE id = ANY($1)`, [settled, batchId]);
+  }
+
   if (toInsert.length) {
     await c.query(
       `INSERT INTO opportunities (investor_id, type, kind, title, detail, potential_value, priority,
@@ -101,7 +111,7 @@ async function sync(c, { asOn, batchId, events = [] }) {
   }
   return { created: toInsert.length, refreshed: toUpdate.length,
     converted: toClose.filter((x) => x.status === 'converted').length,
-    expired: toClose.filter((x) => x.status === 'expired').length };
+    expired: toClose.filter((x) => x.status === 'expired').length, settled: settled.length };
 }
 
 module.exports = { sync };
