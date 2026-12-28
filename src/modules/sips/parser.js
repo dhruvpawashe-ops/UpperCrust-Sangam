@@ -26,10 +26,14 @@ const REASONS = [
 ];
 // Only a debit the report marks as processed or as failed counts. Anything else ("Pending", "Submitted",
 // "Under process" — usually in a report pulled mid-month) is not yet a bounce and is left out.
+// "Actual Status" is the final word; "Trxn Status" is only used when Actual Status is blank.
+const FAILED = /cancel|reject|fail|bounce|return/i;
+const DONE = /^\s*processed\s*$|allot|success/i;
 const statusOf = (actual, trxn) => {
-  const t = `${actual ?? ''} ${trxn ?? ''}`;
-  if (/cancel|reject|fail|bounce|return/i.test(t)) return 'cancelled';
-  if (/^\s*processed\s*$/i.test(String(actual ?? '')) || /allot|success/i.test(t)) return 'processed';
+  const a = String(actual ?? '').trim();
+  const t = a && a !== '-' ? a : String(trxn ?? '');
+  if (FAILED.test(t)) return 'cancelled';
+  if (DONE.test(t)) return 'processed';
   return 'pending';
 };
 // Reason column: NJ calls it "Reason"; other layouts use "Remarks" or "Rejection reason".

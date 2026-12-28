@@ -50,7 +50,11 @@ async function overview(user, { userId, month }) {
   const [debits, reasons, banks, days, trend] = await Promise.all([
     db.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE t.status = 'cancelled')::int AS bounced,
                      coalesce(sum(t.amount), 0) AS amount, coalesce(sum(t.amount) FILTER (WHERE t.status = 'cancelled'), 0) AS bounced_amount,
-                     count(DISTINCT t.investor_id) FILTER (WHERE t.status = 'cancelled')::int AS bounced_clients
+                     count(DISTINCT t.investor_id) FILTER (WHERE t.status = 'cancelled')::int AS bounced_clients,
+                     count(*) FILTER (WHERE t.status = 'recovered')::int AS paid_later,
+                     count(DISTINCT t.investor_id) FILTER (WHERE t.status = 'cancelled' AND EXISTS (
+                       SELECT 1 FROM opportunities o WHERE o.investor_id = t.investor_id AND o.type = 'SIP_BOUNCE'
+                          AND o.status IN ('open','in_progress')))::int AS open_clients
                 FROM sip_txns t JOIN investors i ON i.id = t.investor_id WHERE ${tw} AND ${scope}`, p2),
     db.query(`SELECT t.reason_group AS name, count(*)::int AS n, sum(t.amount) AS amount FROM sip_txns t JOIN investors i ON i.id = t.investor_id
                WHERE ${tw} AND t.status = 'cancelled' AND ${scope} GROUP BY 1 ORDER BY 2 DESC`, p2),
@@ -86,7 +90,7 @@ async function bounces(user, { userId, month }) {
             max(t.bank) AS bank, max(t.txn_date) AS last_date, max(t.payment_mode) AS mode,
             (SELECT count(DISTINCT date_trunc('month', x.txn_date))::int FROM sip_txns x
               WHERE x.investor_id = i.id AND x.is_sip AND x.status = 'cancelled') AS months,
-            (SELECT json_build_object('id', o.id, 'status', o.status) FROM opportunities o
+            (SELECT json_build_object('id', o.id, 'status', o.status, 'reason', o.closed_reason, 'system', o.system_closed) FROM opportunities o
               WHERE o.investor_id = i.id AND o.type = 'SIP_BOUNCE' ORDER BY o.created_at DESC LIMIT 1) AS action
        FROM sip_txns t JOIN investors i ON i.id = t.investor_id LEFT JOIN users u ON u.id = i.owner_user_id
       WHERE t.is_sip AND t.status = 'cancelled' AND t.txn_date BETWEEN $${params.length - 1} AND $${params.length} AND ${scope}

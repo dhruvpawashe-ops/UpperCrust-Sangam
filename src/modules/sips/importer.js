@@ -10,7 +10,9 @@ const { notFound, conflict } = require('../../lib/errors');
 const { todayIST, addDays } = require('../../lib/dates');
 const { norm } = require('../../lib/text');
 const milestones = require('../milestones/service');
+const recovery = require('./recovery');
 
+const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const inr = (n) => (n >= 1e5 ? `₹${(n / 1e5).toFixed(2)} L` : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
 // UCC first (NJ's client code); a name is used only when exactly one current client has it.
@@ -40,8 +42,9 @@ async function stage({ buffer, fileName }, ctx) {
   const sips = rows.filter((r) => r.is_sip);
   const bounced = sips.filter((r) => r.status === 'cancelled');
   const unmatched = rows.filter((r) => !r.investor_id);
+  const paidLater = recovery.paidInFile(rows);
   const summary = {
-    report: 'sip_report', from: parsed.from, to: parsed.to, rows: rows.length, sipInstalments: sips.length,
+    report: 'sip_report', paidLater, from: parsed.from, to: parsed.to, rows: rows.length, sipInstalments: sips.length,
     sipAmount: sips.reduce((a, r) => a + r.amount, 0), bounced: bounced.length, bouncedAmount: bounced.reduce((a, r) => a + r.amount, 0),
     alreadyLoaded: known.length, matchedByUcc: rows.filter((r) => r.matched_by === 'ucc').length,
     matchedByName: rows.filter((r) => r.matched_by === 'name').length, unmatched: unmatched.length,
@@ -49,7 +52,8 @@ async function stage({ buffer, fileName }, ctx) {
     byReason: Object.entries(bounced.reduce((m, r) => ({ ...m, [r.reason_group]: (m[r.reason_group] || 0) + 1 }), {})),
   };
   const warnings = [...parsed.warnings];
-  if (known.length) warnings.push(`${known.length} transaction(s) were in an earlier report and will be skipped.`);
+  if (paidLater) warnings.push(`${paidLater} bounce${paidLater === 1 ? ' was' : 's were'} paid within ${recovery.WINDOW_DAYS} days (NJ retried the debit, or the client paid the same fund separately). They won't be counted as bounces or sent to RMs.`);
+  if (known.length) warnings.push(`${known.length} transaction(s) were in an earlier report. They are not loaded again; any that NJ now shows as processed are updated.`);
   if (unmatched.length) warnings.push(`${unmatched.length} transaction(s) could not be matched to a client (no UCC or name match). They are kept and show as unassigned.`);
   const status = parsed.errors.length ? 'rejected' : 'validated';
   if (status === 'rejected') return { status, kind: 'sip_report', fileName, errors: parsed.errors, warnings, summary };
@@ -77,7 +81,16 @@ async function commit(id, ctx) {
               payment_mode text, investor_name text, ucc text, investor_id uuid, owner_user_id uuid, scheme text, frequency text,
               amount numeric, bank text, status text, reason text, reason_group text)
        ON CONFLICT (nj_trxn_id) DO NOTHING RETURNING id`, [JSON.stringify(rows), id]);
+    // A debit an earlier report showed as failed that NJ now shows as processed (same transaction number) went through.
+    const nowDone = rows.filter((r) => r.status === 'processed').map((r) => r.nj_trxn_id);
+    const { rowCount: corrected } = await c.query(
+      `UPDATE sip_txns SET status = 'processed', reason = NULL, reason_group = NULL WHERE nj_trxn_id = ANY($1) AND status = 'cancelled'`, [nowDone]);
+    // Bounces paid soon after (a retry, or a make-up purchase) are not bounces; settle those before raising actions.
+    const recovered = await recovery.markRecovered(c);
     const actions = await bounceActions(c, id);
+    actions.settled = await recovery.closeSettled(c);
+    actions.recovered = recovered;
+    actions.corrected = corrected;
     // Integrity: what we stored must add up to what the file said (less the already-loaded ones).
     const { rows: [chk] } = await c.query(`SELECT count(*)::int AS n, coalesce(sum(amount),0) AS amt FROM sip_txns WHERE batch_id = $1`, [id]);
     if (chk.n !== ins.length) throw new Error('Integrity check failed while saving SIP transactions. Nothing was saved.');
@@ -110,7 +123,7 @@ async function bounceActions(c, batchId) {
       investor_id: r.investor_id, owner_user_id: r.owner_user_id, potential_value: Math.round(Number(r.amount) * 12),
       priority: repeat || Number(r.biggest) >= S.bigSip ? 1 : 2, due_date: due,
       title: `SIP bounced: ${inr(Number(r.amount))} · ${r.reason_group}${repeat ? ` · ${r.months} months` : ''}`,
-      detail: `${r.n} instalment${r.n > 1 ? 's' : ''} failed (last ${r.last_date}): ${r.schemes}. ${act.step}`,
+      detail: `${r.n} instalment${r.n > 1 ? 's' : ''} failed (last on ${day(r.last_date)}): ${r.schemes}. ${act.step} If the client has already paid it, tap Sorted.`,
     };
   });
   const { rows: open } = await c.query(
@@ -149,6 +162,7 @@ async function revert(id, ctx) {
   return db.tx(async (c) => {
     const { rows: [latest] } = await c.query(`SELECT id FROM sip_batches WHERE status = 'committed' ORDER BY committed_at DESC LIMIT 1`);
     if (!latest || latest.id !== id) throw conflict('Only the most recent SIP report can be reverted');
+    await recovery.unlink(c, id);
     await c.query('DELETE FROM sip_txns WHERE batch_id = $1', [id]);
     await milestones.undo(c, `sip:${id}`);
     await c.query(
