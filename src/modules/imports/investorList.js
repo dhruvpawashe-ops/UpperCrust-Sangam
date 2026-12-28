@@ -88,6 +88,11 @@ function parse(buffer, fileName) {
       if (!v.ok) { errors.push(`Row ${excelRow}: "${n.label}" is not a number (${raw})`); continue; }
       out[n.field] = n.type === 'int' ? Math.round(v.value) : Math.round(v.value * 100) / 100;
     }
+    // The Investor List never shows a negative net sale: a client who took out more than they put in shows 0.
+    // Rebuild it from gross sales less redemptions (the Business Insight report shows the same negative figure).
+    for (const [net, gross, red] of [['net_sales_fy', 'gross_sales_fy', 'redemptions_fy'], ['net_sales_cy', 'gross_sales_cy', 'redemptions_cy']]) {
+      if (out[net] === 0 && out[gross] !== undefined && out[red] > out[gross]) out[net] = Math.round((out[gross] - out[red]) * 100) / 100;
+    }
     // NJ shows 0 for "no return" on empty portfolios: that is unknown, not 0%.
     if (out.mf_aum <= 0) ['xirr', 'xirr_equity', 'xirr_debt', 'xirr_other'].forEach((f) => { if (out[f] === 0) out[f] = null; });
     if (out.equity_aum <= 0 && out.xirr_equity === 0) out.xirr_equity = null;
