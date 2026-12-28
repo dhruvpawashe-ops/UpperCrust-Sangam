@@ -32,7 +32,7 @@ export default function SipBounces() {
   const open = data.rows.filter((r) => !DONE.includes(r.action?.status));
   const rows = show === 'open' ? open : data.rows;
   const opsCount = open.filter((r) => r.who === 'ops').length;
-  const opp = (r) => ({ id: r.action.id, investor: r.name, title: `SIP of ${fc(r.amount)} bounced — ${r.reason_group}` });
+  const opp = (r) => ({ id: r.action.id, kind: 'alert', type: 'SIP_BOUNCE', investor: r.name, title: `SIP of ${fc(r.amount)} bounced: ${r.reason_group}` });
   const draft = (r) => DRAFTS.sipBounce(r);
   const ticket = (r) => ({
     category: 'sip_issue', priority: r.months > 1 ? 'high' : undefined, amount: r.amount, scheme: r.schemes?.split(', ')[0],
@@ -61,12 +61,12 @@ export default function SipBounces() {
             {r.reason && r.reason_group === 'Other' && <div className="small muted" title={r.reason} style={{ maxWidth: 200, whiteSpace: 'normal' }}>{r.reason.length > 70 ? `${r.reason.slice(0, 70)}…` : r.reason}</div>}{r.months > 1 && <div className="small neg">{r.months} months running</div>}</> },
           { key: 'step', label: 'Next step', render: (r) => <span className="small">{r.step}</span> },
           { key: 'bank', label: 'Bank', render: (r) => <span className="small">{r.bank}<div className="muted">{fdate(r.last_date)}</div></span> },
-          { key: 'act', label: '', noExport: true, render: (r) => (DONE.includes(r.action?.status) ? <span className="small muted">Sorted</span> : (
+          { key: 'act', label: '', noExport: true, render: (r) => (DONE.includes(r.action?.status) ? <span className="small muted" title={r.action.reason || undefined}>{r.action.system ? 'Sorted by Sangam' : 'Sorted'}{r.action.reason && <div>{r.action.reason}</div>}</span> : (
             <div className="btn-row" onClick={(e) => e.stopPropagation()}>
               <WhatsApp mobile={r.mobile} text={draft(r)} />
               <button className="btn btn-xs" onClick={() => setModal({ k: 'log', r })}><PhoneCall />Log</button>
               {r.who === 'ops' && <button className="btn btn-xs" onClick={() => setModal({ k: 'ticket', r })}><LifeBuoy />Ops ticket</button>}
-              {r.action && <button className="btn btn-xs btn-green" onClick={() => setModal({ k: 'done', r })}><CheckCircle2 />Fixed</button>}
+              {r.action && <button className="btn btn-xs btn-green" onClick={() => setModal({ k: 'done', r })}><CheckCircle2 />Sorted</button>}
             </div>)) },
         ]} />
       {modal?.k === 'log' && <LogActivity investor={{ id: modal.r.id, name: modal.r.name }} opportunity={modal.r.action ? opp(modal.r) : undefined} onClose={() => setModal(null)} onSaved={reload} />}

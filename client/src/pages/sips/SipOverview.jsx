@@ -34,8 +34,8 @@ export default function SipOverview() {
         <div className="eyebrow">Debits {fdate(data.period.from)} – {fdate(data.period.to)}</div>
         <div className="cards">
           <KPICard label="Debits that went through" value={pct(okRate, 1)} sub={`${num(d.total - d.bounced)} of ${num(d.total)} · ${fc(d.amount)}`} variant="grn" />
-          <KPICard label="Bounced" value={num(d.bounced)} sub={`${fc(d.bounced_amount)} missed`} variant="red" onClick={() => tab('bounces')} />
-          <KPICard label="Clients to call" value={num(d.bounced_clients)} sub="open the bounce list" variant="amb" onClick={() => tab('bounces')} />
+          <KPICard label="Bounced" value={num(d.bounced)} sub={`${fc(d.bounced_amount)} missed${d.paid_later ? ` · ${num(d.paid_later)} more paid later` : ''}`} variant="red" onClick={() => tab('bounces')} />
+          <KPICard label="Clients to call" value={num(d.open_clients ?? d.bounced_clients)} sub={`of ${num(d.bounced_clients)} who bounced · open the list`} variant="amb" onClick={() => tab('bounces')} />
           <KPICard label="Closed SIPs this FY" value={num(b.closed_clients_fy)} sub={`${fc(b.closed_fy)} a month lost`} onClick={() => tab('closed')} />
         </div>
         <div className="g2">
