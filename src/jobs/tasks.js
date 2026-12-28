@@ -142,7 +142,10 @@ async function quarterlyCoverageReminder() {
 // Daily: close contests whose end date has passed and announce winners.
 const closeContests = () => contests.closeEnded();
 
+// Daily: bounces paid later (a make-up can arrive in a later report) and follow-ups with nothing left to chase.
+const sipRecoveries = () => db.tx((c) => require('../modules/sips/recovery').reconcile(c));
+
 // Daily at 9 am: birthdays, anniversaries and the other morning milestones for the team feed.
 const milestonesDaily = () => milestones.daily();
 
-module.exports = { milestonesDaily, closeContests, quarterlyCoverageReminder, ticketSla, autoCloseTickets, overdueTasks, dailyEngine, expireStaleAlerts, dailyDigest };
+module.exports = { sipRecoveries, milestonesDaily, closeContests, quarterlyCoverageReminder, ticketSla, autoCloseTickets, overdueTasks, dailyEngine, expireStaleAlerts, dailyDigest };
