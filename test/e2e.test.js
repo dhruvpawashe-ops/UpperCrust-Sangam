@@ -719,7 +719,29 @@ test('sip bounces: a retry or make-up payment is not a bounce; the next instalme
   assert.equal(a.status, 'converted'); assert.equal(a.closed_reason, 'The next instalment went through');
   assert.equal(await st('91006'), 'processed', 'NJ later showed the same debit as processed: it went through');
 
+  // A follow-up whose bounce NJ later corrected to processed (no bounce left at all) closes too, on the hourly check,
+  // so Today and Actions never show a client the Bounces page no longer lists.
+  const reopen = () => db.query(`UPDATE sangam.opportunities SET status = 'open', closed_at = NULL, closed_reason = NULL
+     WHERE type = 'SIP_BOUNCE' AND investor_id = $1`, [inv.id]);
+  await reopen();
+  await db.query(`DELETE FROM sangam.sip_txns WHERE nj_trxn_id IN ('92001','92002')`);
+  await db.query(`UPDATE sangam.sip_txns SET status = 'processed' WHERE nj_trxn_id = '91005'`);
+  await require('../src/jobs/tasks').sipRecoveries();
+  assert.equal((await action()).status, 'converted');
+  // While a bounce in the latest report's dates is still unpaid, it stays open; an older one the latest report
+  // doesn't list (as on the Bounces page) does not keep it open.
+  await reopen();
+  await db.query(`UPDATE sangam.sip_txns SET status = 'cancelled', txn_date = '2026-12-12' WHERE nj_trxn_id = '91005'`);
+  await require('../src/jobs/tasks').sipRecoveries();
+  assert.equal((await action()).status, 'open');
+  assert.ok((await call('admin', 'GET', '/api/sips/bounces')).rows.some((x) => x.id === inv.id), 'and the Bounces page lists it');
+  await db.query(`UPDATE sangam.sip_txns SET txn_date = '2026-11-12' WHERE nj_trxn_id = '91005'`);
+  await require('../src/jobs/tasks').sipRecoveries();
+  assert.equal((await action()).status, 'converted');
+  assert.ok(!(await call('admin', 'GET', '/api/sips/bounces')).rows.some((x) => x.id === inv.id));
+
   // Undoing December reopens nothing by itself but the bounces stay bounces; undoing November clears it all.
+  await db.query(`UPDATE sangam.opportunities SET status = 'converted' WHERE type = 'SIP_BOUNCE' AND investor_id = $1`, [inv.id]);
   await call('admin', 'POST', `/api/sips/batches/${dec.id}/revert`);
   assert.equal(await st('91005'), 'cancelled');
   await db.query(`UPDATE sangam.sip_txns SET status = 'cancelled' WHERE nj_trxn_id = '91006'`);
