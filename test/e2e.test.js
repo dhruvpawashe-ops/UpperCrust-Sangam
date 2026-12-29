@@ -1383,3 +1383,24 @@ test('transactions: one NJ file with both sheets; RED and SWO are told apart int
   await call('admin', 'POST', `/api/transactions/batches/${again.body.id}/discard`);
   await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/revert`);
 });
+
+test('sip history: loading last year’s report after this month’s raises no follow-ups for old bounces', { skip: skipReports }, async () => {
+  const XLSX = require('xlsx');
+  const [inv] = (await db.query(`SELECT id, name, ucc[1] AS ucc FROM sangam.investors
+     WHERE in_latest_feed AND array_length(ucc, 1) > 0 AND owner_user_id IS NOT NULL ORDER BY name LIMIT 1 OFFSET 3`)).rows;
+  const head = ['NJ Trxn ID', 'Transaction Date', 'Trxn Type', 'Investor', 'Client Code ( UCC )', 'Scheme', 'Investment Amt', 'Trxn Status', 'Actual Status', 'Reason'];
+  const load = async (rows, name) => {
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'S');
+    const up = await upload('admin', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }), name);
+    assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+    return [up.body, await call('admin', 'POST', `/api/sips/batches/${up.body.id}/commit`)];
+  };
+  const open = async () => (await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities WHERE type = 'SIP_BOUNCE'
+     AND investor_id = $1 AND status IN ('open','in_progress')`, [inv.id])).rows[0].n;
+  const [now] = await load([['96001', '20/12/2026', 'Purchase(SIP)', inv.name, inv.ucc, 'Fund Z - Gr', 1000, 'PROCESSED', 'Processed', '-']], 'sip_now.xlsx');
+  const [old, res] = await load([['96002', '10/03/2026', 'Purchase(SIP)', inv.name, inv.ucc, 'Fund Z - Gr', 1000, 'CANCELED', 'Cancelled', 'BALANCE INSUFFICIENT']], 'sip_march.xlsx');
+  assert.equal(res.actions.created || 0, 0); assert.equal(await open(), 0, 'no follow-up for a March bounce');
+  assert.ok(!(await call('admin', 'GET', '/api/sips/bounces')).rows.some((x) => x.id === inv.id));
+  await call('admin', 'POST', `/api/sips/batches/${old.id}/revert`);
+  await call('admin', 'POST', `/api/sips/batches/${now.id}/revert`);
+});
