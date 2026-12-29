@@ -263,3 +263,16 @@ button.link { background: none; border: 0; padding: 0; font: inherit; }
 .split-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 tr.row-bad td { background: var(--red2); }
 .bdg-blue { background: var(--glt); color: var(--gold3); border-color: var(--gbdr); }
+
+/* Transactions → SIP survival heatmap and money-concentration panel */
+.heatmap { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 13px; margin-top: 8px; }
+.heatmap th { font-size: 11px; color: var(--ink4); font-weight: 600; text-align: center; padding: 4px; }
+.heatmap th:first-child, .heatmap td:first-child { text-align: left; }
+.heatmap td { padding: 8px 6px; text-align: center; border-radius: 8px; }
+.heatmap td.heat { font-weight: 700; color: var(--ink); }
+.heatmap td.na { background: var(--bg2, #f3f5f8); color: var(--ink4); font-weight: 500; }
+.conc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+.conc > div { display: flex; flex-direction: column; gap: 4px; }
+.conc b { font-family: var(--serif); font-size: 30px; line-height: 1; color: var(--green); }
+.conc b.neg { color: var(--red); }
+.conc span { font-size: 12px; color: var(--ink3, #5b6b7b); }
