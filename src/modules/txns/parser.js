@@ -1,9 +1,9 @@
 'use strict';
-// Parses NJ's "Processed Transaction Detail Report". NJ gives it in two halves: purchases (SIP, PIP, STP in, switch in…)
-// and redemptions (redemption, SWP, STP out, switch out…), with slightly different column names. Columns are found
-// by their header text, so either half, or both in one file, can be loaded. Pure: no DB access.
+// Parses NJ's "Processed Transaction Detail Report". NJ gives it in two halves, usually two sheets of one file:
+// purchases (SIP, PIP, STP in, switch in…) and redemptions (RED and SWO), with slightly different column names.
+// Every sheet is read; columns are found by their header text. Pure: no DB access.
 const crypto = require('crypto');
-const { readGrid } = require('../imports/detect');
+const { readGrids } = require('../imports/detect');
 const { toNumber } = require('../imports/parser');
 const { parseDMY } = require('../../lib/dates');
 const { clean } = require('../../lib/text');
@@ -52,20 +52,17 @@ function sideOf(grid, h) {
   return null;
 }
 
-function parse(buffer) {
-  const errors = []; const warnings = [];
-  let grid;
-  try { grid = readGrid(buffer); } catch (e) { return { errors: [e.message], warnings, rows: [] }; }
+// One sheet: its rows, and which half of the report it is.
+function parseSheet(grid, seen, out) {
   const h = grid.findIndex((r, i) => i < 15 && r && r.some((c) => key(c) === 'type') && r.some((c) => key(c) === 'investor'));
-  if (h < 0) return { errors: ['Header row not found (looked for the "Investor" and "Type" columns)'], warnings, rows: [] };
+  if (h < 0) return null;                                    // not a transaction sheet (a cover or notes sheet)
   const col = columns(grid[h]);
-  for (const f of REQUIRED) if (col[f] === undefined) errors.push(`Missing column: ${f}`);
-  if (errors.length) return { errors, warnings, rows: [] };
+  const missing = REQUIRED.filter((f) => col[f] === undefined);
+  if (missing.length) return { missing };
   const side = sideOf(grid, h);
   const title = String((grid[0] || []).find((c) => typeof c === 'string') || '');
   const span = title.match(/(\d{2}-\d{2}-\d{4})\s*To\s*(\d{2}-\d{2}-\d{4})/i);
-
-  const rows = []; const seen = new Map(); let bad = 0;
+  let bad = 0; let n = 0;
   for (let i = h + 1; i < grid.length; i++) {
     const r = grid[i];
     if (!r || typeof r[0] !== 'number') continue;          // data rows start with a serial number; notes and totals don't
@@ -85,18 +82,35 @@ function parse(buffer) {
     };
     // No transaction number in this report: the key is the transaction's own details, plus a count for identical rows.
     const base = [row.trxn_type, row.txn_date, row.folio, row.isin || row.scheme, row.units, row.amount, investor.toLowerCase()].join('|');
-    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
-    row.row_key = crypto.createHash('sha1').update(`${base}|${n}`).digest('hex');
-    rows.push(row);
+    const k = (seen.get(base) || 0) + 1; seen.set(base, k);
+    row.row_key = crypto.createHash('sha1').update(`${base}|${k}`).digest('hex');
+    out.push(row); n += 1;
   }
-  if (!rows.length) errors.push('No transactions found in the file');
-  if (bad) warnings.push(`${bad} row(s) had no date, amount, type or investor and were skipped`);
+  return { side, n, bad, from: span && parseDMY(span[1]), to: span && parseDMY(span[2]) };
+}
+
+function parse(buffer) {
+  const errors = []; const warnings = [];
+  let sheets;
+  try { sheets = readGrids(buffer); } catch (e) { return { errors: [e.message], warnings, rows: [] }; }
+  const rows = []; const seen = new Map(); const found = [];
+  for (const { name, grid } of sheets) {
+    const r = parseSheet(grid, seen, rows);
+    if (!r) continue;
+    if (r.missing) { errors.push(`Sheet "${name}": missing column ${r.missing.join(', ')}`); continue; }
+    found.push({ name, ...r });
+    if (r.bad) warnings.push(`Sheet "${name}": ${r.bad} row(s) had no date, amount, type or investor and were skipped`);
+  }
+  if (!found.length && !errors.length) errors.push('Header row not found (looked for the "Investor" and "Type" columns)');
+  if (!rows.length && !errors.length) errors.push('No transactions found in the file');
   const dates = rows.map((r) => r.txn_date).sort();
-  const sides = new Set(rows.map((r) => r.direction));
+  const dirs = new Set(rows.map((r) => r.direction));
+  const spans = found.filter((f) => f.from && f.to);
   return {
-    errors, warnings, rows,
-    side: sides.size > 1 ? 'both' : sides.has('out') ? 'redemption' : 'purchase',
-    from: (span && parseDMY(span[1])) || dates[0] || null, to: (span && parseDMY(span[2])) || dates[dates.length - 1] || null,
+    errors, warnings, rows, sheets: found.map(({ name, side, n }) => ({ name, side, n })),
+    side: dirs.size > 1 ? 'both' : dirs.has('out') ? 'redemption' : 'purchase',
+    from: spans.length ? spans.map((f) => f.from).sort()[0] : dates[0] || null,
+    to: spans.length ? spans.map((f) => f.to).sort().pop() : dates[dates.length - 1] || null,
   };
 }
 
