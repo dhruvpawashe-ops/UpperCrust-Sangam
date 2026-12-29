@@ -127,3 +127,16 @@ test('NJ codes: MyAdvisor Godhra Branch is a team member, not a house account', 
   assert.equal(analyse('Some Other Branch').house, true);
   assert.equal(analyse('Sureshkumar Solanki Godhra').name, 'Sureshkumar Solanki');
 });
+
+test('fund category and fund house read from the scheme name', () => {
+  const { categoryOf, amcOf } = require('../src/modules/txns/schemes');
+  const cases = {
+    'Quant Small Cap Fund - Gr': 'Small cap', 'Aditya Birla Sun Life Multi-Cap Fund - Gr': 'Flexi & multi cap', 'HDFC Defence Fund - Gr': 'Sector & theme',
+    'Nippon India Multi - Asset OMNI FOF - Gr': 'Multi asset', 'Motilal Oswal Balance Advantage Fund - Gr': 'Balanced advantage',
+    'SBI Medium to Long Term Fund Gr': 'Debt', 'Edelweiss Gold and Silver ETF FoF - Gr': 'Gold & silver', 'Axis ELSS Tax Saver Fund - Gr': 'ELSS (tax saver)',
+    'SBI Liquid Fund - Gr': 'Liquid & overnight', 'Parag Parikh Flexi Cap Fund - Reg Gr': 'Flexi & multi cap',
+  };
+  for (const [n, c] of Object.entries(cases)) assert.equal(categoryOf(n), c, n);
+  assert.equal(amcOf('ICICI Prudential Bluechip Fund - Gr'), 'ICICI Prudential');
+  assert.equal(amcOf('Parag Parikh Flexi Cap Fund - Reg Gr'), 'Parag Parikh');
+});

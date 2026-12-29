@@ -1404,3 +1404,54 @@ test('sip history: loading last year’s report after this month’s raises no f
   await call('admin', 'POST', `/api/sips/batches/${old.id}/revert`);
   await call('admin', 'POST', `/api/sips/batches/${now.id}/revert`);
 });
+
+test('transactions insights: money-in sources, new / running / stepped-up / stopped SIPs, new clients, top funds', { skip }, async () => {
+  const [a, b] = (await call('admin', 'GET', '/api/investors?pageSize=2')).rows;
+  const head = ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', 'Purchase Date', 'Folio No/Demat A/C', 'Scheme', 'ISIN', 'NAV(₹)', 'Purchase units', 'Inv. Amount(₹)', 'Post Date'];
+  const rows = [
+    [a, 'PIP (SIP)', '05-01-2030', 'F1', 'Fund A', 1000], [a, 'PIP (SIP)', '05-02-2030', 'F1', 'Fund A', 1000], [a, 'PIP (SIP)', '05-03-2030', 'F1', 'Fund A', 2000], // runs, stepped up
+    [a, 'PIP (SIP)', '06-01-2030', 'F2', 'Fund B', 500], [a, 'PIP (SIP)', '06-02-2030', 'F2', 'Fund B', 500],                                               // stops in Feb
+    [b, 'PIP (SIP)', '10-03-2030', 'F3', 'Fund C', 3000], [b, 'PIP', '12-03-2030', 'F3', 'Fund C', 50000],                                                    // new client, new SIP
+    [a, 'SWI (STP)', '15-03-2030', 'F1', 'Fund A', 7000],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([['Processed Transaction Detail Report ( 01-01-2030 To 31-05-2030 ) | Trxn Date Wise'], [], ['IPO,PIP,SIP,TIN,STP,Dividend Reinvest & Switch In'], head,
+    ...rows.map((r, i) => [i + 1, 'NE', 'X', r[0].name, r[0].name, r[1], r[2], r[3], r[4], 'INF', 10, r[5] / 10, r[5], r[2]])]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Purchase Report 1');
+  const up = await upload('admin', XLSX.write(wb, { type: 'buffer', bookType: 'xls' }), 'insights.xls');
+  await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/commit`);
+  // Nothing loaded after March for these, so "loaded until" must reach past the 40-day gap: add a later row elsewhere.
+  const later = XLSX.utils.aoa_to_sheet([['Processed Transaction Detail Report ( 01-05-2030 To 31-05-2030 ) | Trxn Date Wise'], [], ['IPO,PIP,SIP,TIN,STP,Dividend Reinvest & Switch In'], head,
+    [1, 'NE', 'X', b.name, b.name, 'PIP (SIP)', '10-05-2030', 'F3', 'Fund C', 'INF', 10, 300, 3000, '10-05-2030'],
+    [2, 'NE', 'X', a.name, a.name, 'PIP (SIP)', '05-04-2030', 'F1', 'Fund A', 'INF', 10, 200, 2000, '05-04-2030']]);
+  const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, later, 'Purchase Report 1');
+  const up2 = await upload('admin', XLSX.write(wb2, { type: 'buffer', bookType: 'xls' }), 'insights2.xls');
+  await call('admin', 'POST', `/api/transactions/batches/${up2.body.id}/commit`);
+
+  const d = await call('admin', 'GET', '/api/transactions/insights?from=2030-02-01&to=2030-03-31');
+  const src = Object.fromEntries(d.money.sources.map((x) => [x.kind, x]));
+  assert.equal(src.sip.amount, 1000 + 2000 + 500 + 3000); assert.equal(src.lumpsum.amount, 50000); assert.equal(src.stp_in.amount, 7000);
+  assert.equal(d.money.freshClients, 2);
+  assert.equal(d.sips.new_n, 1, 'Fund C started in March'); assert.equal(d.sips.new_amt, 3000);
+  assert.equal(d.sips.running_n, 2, 'Fund A and Fund B were running before February');
+  assert.equal(d.sips.stepped_n, 1); assert.equal(d.sips.stepped_amt, 1000);
+  assert.equal(d.sips.stopped_n, 1, 'Fund B: last paid in February, nothing for 40+ days'); assert.equal(d.sips.stopped_amt, 500);
+  assert.equal(d.clients.new_n, 1); assert.equal(d.clients.new_amt, 53000);
+  assert.equal(d.funds.into[0].scheme, 'Fund C');
+  assert.equal(d.clients.topLumpsum[0].amount, 50000);
+  // Deeper analysis tabs.
+  const q = '?from=2030-02-01&to=2030-03-31';
+  const t = await call('admin', 'GET', `/api/transactions/deep/trends${q}`);
+  assert.equal(t.now.fresh, 56500); assert.equal(t.now.sip, 6500); assert.equal(t.now.out, 0);
+  assert.equal(t.lastYear.fresh, 0, 'nothing loaded a year earlier');
+  assert.equal(t.days.find((x) => x.d === 10).amount, 3000);
+  const f = await call('admin', 'GET', `/api/transactions/deep/funds${q}`);
+  assert.equal(f.categories.reduce((s2, c) => s2 + c.fresh, 0), 56500);
+  assert.equal(f.categories.find((c) => c.moved > 0)?.moved, 7000);
+  const c = await call('admin', 'GET', '/api/transactions/deep/cohorts');
+  assert.ok(Array.isArray(c.cohorts) && Array.isArray(c.lifetimes));
+  const bh = await call('admin', 'GET', `/api/transactions/deep/behaviour${q}`);
+  assert.equal(bh.exits.length, 4); assert.equal(bh.rms.reduce((s2, r) => s2 + r.fresh, 0), 56500);
+  assert.equal((await call('admin', 'GET', '/api/transactions/deep/nope', undefined, { raw: true })).status, 404);
+  await call('admin', 'POST', `/api/transactions/batches/${up2.body.id}/revert`);
+  await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/revert`);
+});
