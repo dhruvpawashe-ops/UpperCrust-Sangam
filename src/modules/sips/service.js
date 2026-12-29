@@ -12,10 +12,10 @@ const { todayIST, addDays, monthEnd } = require('../../lib/dates');
 const n = (v) => Number(v) || 0;
 const mobile = (enc) => { try { return enc ? crypto.decrypt(enc) : null; } catch { return null; } };
 
+// The bounce window: the last 30 days up to the newest date any loaded SIP report covers. A rolling window, so a
+// daily upload of just yesterday adds to what is shown rather than replacing it (see recovery.WINDOW_SQL).
 async function latestPeriod() {
-  const { rows: [b] } = await db.query(
-    `SELECT min(period_from) AS f, max(period_to) AS t FROM sip_batches WHERE status = 'committed'
-      AND committed_at = (SELECT max(committed_at) FROM sip_batches WHERE status = 'committed')`);
+  const { rows: [b] } = await db.query(`SELECT ${require('./recovery').WINDOW_SQL}`);
   return b?.t ? { from: b.f, to: b.t } : null;
 }
 
