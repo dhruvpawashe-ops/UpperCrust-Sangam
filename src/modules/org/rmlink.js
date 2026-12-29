@@ -3,28 +3,32 @@
 //   "UpperCrust Wealth Manoj Rohit"  → Manoj Rohit
 //   "Khandelwal Monika" + "Monika Khandelwal" → one person
 //   "Sureshkumar Solanki Godhra"     → Sureshkumar Solanki, Godhra branch
-//   "Uppercrust Wealth Private Limited", "MyAdvisor Godhra Branch" → house accounts (no RM)
+//   "MyAdvisor Godhra Branch"        → a team member called MyAdvisor Godhra, Godhra branch (not a house account)
+//   "Uppercrust Wealth Private Limited" → house account (no RM)
 const crypto = require('crypto');
 const pw = require('../auth/password');
 const business = require('../../config/business');
 
 const NOISE = new Set(['uppercrust', 'wealth', 'associates', 'associate']);
 const BRANCH_WORDS = { godhra: 'Godhra' };
-const HOUSE_RE = /\b(private limited|pvt|ltd|limited|llp|branch|myadvisor)\b/i;
+const HOUSE_RE = /\b(private limited|pvt|ltd|limited|llp|branch)\b/i;
+// NJ codes that look like an office but are one of our people, by their words (any order, any case).
+const PEOPLE = { 'branch godhra myadvisor': { name: 'MyAdvisor Godhra', branch: 'Godhra' } };
 
 const words = (s) => String(s).toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+const personKey = (fullName) => [...words(fullName)].sort().join(' ');
 const title = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 
 function analyse(display) {
   const raw = words(display);
+  const known = PEOPLE[[...raw].sort().join(' ')];
+  if (known) return { house: false, branch: known.branch, name: known.name, key: personKey(known.name) };
   const branch = raw.map((w) => BRANCH_WORDS[w]).find(Boolean) || null;
   if (HOUSE_RE.test(display)) return { house: true, branch };
   const name = raw.filter((w) => !NOISE.has(w) && !BRANCH_WORDS[w]);
   if (!name.length) return { house: true, branch };
   return { house: false, branch, name: name.map(title).join(' '), key: [...name].sort().join(' ') };
 }
-
-const personKey = (fullName) => [...words(fullName)].sort().join(' ');
 
 async function ensureBranch(c, name) {
   const { rows: [b] } = await c.query(
