@@ -85,6 +85,8 @@ async function commit(id, ctx) {
     const nowDone = rows.filter((r) => r.status === 'processed').map((r) => r.nj_trxn_id);
     const { rowCount: corrected } = await c.query(
       `UPDATE sip_txns SET status = 'processed', reason = NULL, reason_group = NULL WHERE nj_trxn_id = ANY($1) AND status = 'cancelled'`, [nowDone]);
+    // Counted as loaded from here on, so the bounce window below includes this file's dates.
+    await c.query(`UPDATE sip_batches SET status = 'committed', committed_at = now() WHERE id = $1`, [id]);
     // Bounces paid soon after (a retry, or a make-up purchase) are not bounces; settle those before raising actions.
     const recovered = await recovery.markRecovered(c);
     const actions = await bounceActions(c, id);
@@ -103,14 +105,18 @@ async function commit(id, ctx) {
 }
 
 // One open "SIP bounced" action per client: new bounces refresh it; it stays until the RM closes it.
+// Only bounces in the window the Bounces page shows (the last 30 days of loaded data) raise or refresh one, so
+// loading old months (history) never brings back follow-ups for bounces long gone.
 async function bounceActions(c, batchId) {
   const { rows } = await c.query(
-    `WITH b AS (
+    `WITH per AS (SELECT ${recovery.WINDOW_SQL}),
+     b AS (
        SELECT t.investor_id, i.owner_user_id, sum(t.amount) AS amount, count(*)::int AS n, max(t.txn_date) AS last_date,
               string_agg(DISTINCT t.scheme, ', ') AS schemes, mode() WITHIN GROUP (ORDER BY t.reason_group) AS reason_group,
               max(t.amount) AS biggest
          FROM sip_txns t JOIN investors i ON i.id = t.investor_id
-        WHERE t.batch_id = $1 AND t.is_sip AND t.status = 'cancelled' GROUP BY t.investor_id, i.owner_user_id)
+        WHERE t.batch_id = $1 AND t.is_sip AND t.status = 'cancelled' AND t.txn_date >= (SELECT f FROM per)
+        GROUP BY t.investor_id, i.owner_user_id)
      SELECT b.*, (SELECT count(DISTINCT date_trunc('month', x.txn_date))::int FROM sip_txns x
                    WHERE x.investor_id = b.investor_id AND x.is_sip AND x.status = 'cancelled') AS months
        FROM b`, [batchId]);
