@@ -119,3 +119,11 @@ test('transaction report: both halves of NJ Processed Transaction Detail parse; 
   assert.equal(kindOf('Div R'), 'div_reinvest'); assert.equal(kindOf('PIP'), 'lumpsum'); assert.equal(kindOf('IPO'), 'nfo');
   assert.match(txns.parse(book('x', ['Sr. No.', 'Investor', 'Type'], [[1, 'A', 'PIP']])).errors.join(), /missing column/i);
 });
+
+test('NJ codes: MyAdvisor Godhra Branch is a team member, not a house account', () => {
+  const { analyse } = require('../src/modules/org/rmlink');
+  assert.deepEqual(analyse('MyAdvisor Godhra Branch'), { house: false, branch: 'Godhra', name: 'MyAdvisor Godhra', key: 'godhra myadvisor' });
+  assert.equal(analyse('Uppercrust Wealth Private Limited').house, true);
+  assert.equal(analyse('Some Other Branch').house, true);
+  assert.equal(analyse('Sureshkumar Solanki Godhra').name, 'Sureshkumar Solanki');
+});
