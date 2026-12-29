@@ -72,7 +72,7 @@ async function list(user, f) {
   const { rows: [agg] } = await db.query(`SELECT count(*)::int AS total, coalesce(sum(t.amount), 0)::float AS amount ${FROM} WHERE ${w}`, params);
   params.push(PAGE, ((f.page || 1) - 1) * PAGE);
   const { rows } = await db.query(
-    `SELECT t.id, t.txn_date, t.kind, t.trxn_type, t.investor_name, t.investor_id, i.name AS client, t.group_name, t.folio, t.scheme,
+    `SELECT t.id, t.txn_date, t.kind, t.trxn_type, t.investor_name, t.investor_id, i.name AS client, t.folio, t.scheme,
             t.units::float AS units, t.nav::float AS nav, t.amount::float AS amount, t.exit_load::float AS exit_load, t.tds::float AS tds,
             o.full_name AS rm
        ${FROM} WHERE ${w} ORDER BY t.txn_date DESC, t.amount DESC, t.id LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
@@ -85,12 +85,13 @@ async function exportRows(user, f) {
   const w = where(user, f, params);
   params.push(EXPORT_MAX);
   const { rows } = await db.query(
-    `SELECT t.txn_date, t.kind, t.trxn_type, coalesce(i.name, t.investor_name) AS client, t.group_name, o.full_name AS rm, t.folio, t.scheme, t.isin,
+    `SELECT t.txn_date, t.kind, t.trxn_type, coalesce(i.name, t.investor_name) AS client, h.name AS family, o.full_name AS rm, t.folio, t.scheme,
             t.nav::float AS nav, t.units::float AS units, t.amount::float AS amount, t.exit_load::float AS exit_load, t.tds::float AS tds
-       ${FROM} WHERE ${w} ORDER BY t.txn_date DESC, t.amount DESC LIMIT $${params.length}`, params);
+       ${FROM} LEFT JOIN households h ON h.id = i.household_id
+      WHERE ${w} ORDER BY t.txn_date DESC, t.amount DESC LIMIT $${params.length}`, params);
   return {
-    columns: ['Date', 'Kind', 'NJ type', 'Client', 'Family', 'RM', 'Folio', 'Scheme', 'ISIN', 'NAV', 'Units', 'Amount', 'Exit load', 'TDS'],
-    rows: rows.map((r) => [r.txn_date, KINDS[r.kind]?.label || r.kind, r.trxn_type, r.client, r.group_name, r.rm, r.folio, r.scheme, r.isin,
+    columns: ['Date', 'Kind', 'NJ type', 'Client', 'Family', 'RM', 'Folio', 'Scheme', 'NAV', 'Units', 'Amount', 'Exit load', 'TDS'],
+    rows: rows.map((r) => [r.txn_date, KINDS[r.kind]?.label || r.kind, r.trxn_type, r.client, r.family, r.rm, r.folio, r.scheme,
       r.nav, r.units, r.amount, r.exit_load, r.tds]),
   };
 }

@@ -10,10 +10,19 @@ const { classify } = require('./classify');
 const { audit } = require('../../lib/audit');
 const { notFound, conflict } = require('../../lib/errors');
 
-const COLS = `txn_date date, post_date date, kind text, direction text, trxn_type text, trxn_mode text, partner text, group_name text,
-  investor_name text, investor_id uuid, owner_user_id uuid, folio text, scheme text, isin text, nav numeric, units numeric,
-  amount numeric, exit_load numeric, tds numeric, row_key text`;
+// Stored columns. row_key is the transaction's fingerprint, kept as bytes (hex in JS).
+const COLS = `txn_date date, kind text, direction text, trxn_type text, investor_name text, investor_id uuid, owner_user_id uuid,
+  folio text, scheme text, nav numeric, units numeric, amount numeric, exit_load numeric, tds numeric, row_key text`;
 const NAMES = COLS.split(',').map((x) => x.trim().split(' ')[0]);
+const SELECT = NAMES.map((n) => (n === 'row_key' ? `decode(x.row_key, 'hex')` : `x.${n}`)).join(', ');
+// Kept small for a small database: a file has at most this many transactions (a quarter is about 36,000), only the
+// transactions not already stored are kept for the preview, as compact rows, and they are saved in chunks.
+const MAX_ROWS = 50000;
+const CHUNK = 5000;
+// Kept for the preview: what is stored, plus what matching needs (NJ code, family); the client is matched at commit.
+const STAGED = [...NAMES.filter((n) => !['investor_id', 'owner_user_id'].includes(n)), 'partner', 'group_name'];
+const pack = (r) => STAGED.map((n) => r[n] ?? null);
+const unpack = (a) => Object.fromEntries(STAGED.map((n, i) => [n, a[i]]));
 
 function tally(rows) {
   const by = {};
@@ -30,9 +39,15 @@ async function stage({ buffer, fileName }, ctx) {
   const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
   const { rows: dup } = await db.query(`SELECT id FROM mf_txn_batches WHERE file_hash = $1 AND status = 'committed' LIMIT 1`, [fileHash]);
   const parsed = parser.parse(buffer);
+  if (!parsed.errors.length && parsed.rows.length > MAX_ROWS) {
+    parsed.errors.push(`This file has ${parsed.rows.length.toLocaleString('en-IN')} transactions; Sangam takes up to ${MAX_ROWS.toLocaleString('en-IN')} at a time. Download it from NJ in 3-month pieces and load each.`);
+  }
   if (parsed.errors.length) return { status: 'rejected', kind: 'txn_report', fileName, errors: parsed.errors, warnings: parsed.warnings, summary: {} };
   const rows = await matchClients(db, parsed.rows);
-  const { rows: known } = await db.query('SELECT count(*)::int AS n FROM mf_txns WHERE row_key = ANY($1)', [rows.map((r) => r.row_key)]);
+  const { rows: knownRows } = await db.query(
+    `SELECT encode(row_key, 'hex') AS k FROM mf_txns WHERE row_key = ANY(SELECT decode(unnest($1::text[]), 'hex'))`, [rows.map((r) => r.row_key)]);
+  const knownKeys = new Set(knownRows.map((r) => r.k));
+  const known = [{ n: knownKeys.size }];
   const unmatched = rows.filter((r) => !r.matched);
   const summary = {
     report: 'txn_report', side: parsed.side, from: parsed.from, to: parsed.to, rows: rows.length,
@@ -52,7 +67,8 @@ async function stage({ buffer, fileName }, ctx) {
   const { rows: [b] } = await db.query(
     `INSERT INTO mf_txn_batches (file_name, file_hash, side, period_from, period_to, status, summary, staged_rows, uploaded_by)
      VALUES ($1,$2,$3,$4,$5,'validated',$6,$7,$8) RETURNING id, status, uploaded_at`,
-    [fileName, fileHash, parsed.side, parsed.from, parsed.to, JSON.stringify({ ...summary, warnings }), JSON.stringify(rows), ctx.actorId]);
+    [fileName, fileHash, parsed.side, parsed.from, parsed.to, JSON.stringify({ ...summary, warnings }),
+     JSON.stringify(rows.filter((r) => !knownKeys.has(r.row_key)).map(pack)), ctx.actorId]);
   await audit(db, { ...ctx, action: 'txn_import_validated', entity: 'mf_txn_batch', entityId: b.id, after: { fileName, rows: rows.length } });
   return { ...b, kind: 'txn_report', fileName, summary, warnings, errors: [] };
 }
@@ -62,15 +78,23 @@ async function commit(id, ctx) {
     const { rows: [b] } = await c.query('SELECT * FROM mf_txn_batches WHERE id = $1 FOR UPDATE', [id]);
     if (!b) throw notFound('Transaction report not found');
     if (b.status !== 'validated') throw conflict(`This transaction report is ${b.status}`);
-    const rows = await matchClients(c, b.staged_rows);   // clients or RMs may have changed since the preview
-    const { rows: ins } = await c.query(
-      `INSERT INTO mf_txns (batch_id, ${NAMES.join(', ')})
-       SELECT $2, ${NAMES.map((n) => `x.${n}`).join(', ')} FROM jsonb_to_recordset($1::jsonb) AS x(${COLS})
-       ON CONFLICT (row_key) DO NOTHING RETURNING id`, [JSON.stringify(rows), id]);
+    const staged = b.staged_rows || [];
+    b.staged_rows = null;
+    let inserted = 0;
+    for (let i = 0; i < staged.length; i += CHUNK) {
+      // Clients or RMs may have changed since the preview: match again, a chunk at a time.
+      const part = await matchClients(c, staged.slice(i, i + CHUNK).map(unpack)); // eslint-disable-line no-await-in-loop
+      const { rowCount } = await c.query( // eslint-disable-line no-await-in-loop
+        `INSERT INTO mf_txns (batch_id, ${NAMES.join(', ')})
+         SELECT $2, ${SELECT} FROM jsonb_to_recordset($1::jsonb) AS x(${COLS})
+         ON CONFLICT (row_key) DO NOTHING`, [JSON.stringify(part), id]);
+      inserted += rowCount;
+    }
     const { rows: [chk] } = await c.query('SELECT count(*)::int AS n, coalesce(sum(amount), 0)::float AS amt FROM mf_txns WHERE batch_id = $1', [id]);
-    if (chk.n !== ins.length) throw new Error('Integrity check failed while saving transactions. Nothing was saved.');
+    if (chk.n !== inserted) throw new Error('Integrity check failed while saving transactions. Nothing was saved.');
     const kinds = await classify(c);
-    const stats = { inserted: ins.length, skipped: rows.length - ins.length, amount: chk.amt, stpOut: kinds.stp, swp: kinds.swp };
+    const total = b.summary?.rows ?? staged.length;
+    const stats = { inserted, skipped: total - inserted, amount: chk.amt, stpOut: kinds.stp, swp: kinds.swp };
     await c.query(`UPDATE mf_txn_batches SET status = 'committed', committed_at = now(), staged_rows = NULL,
                           summary = summary || jsonb_build_object('commit', $2::jsonb) WHERE id = $1`, [id, JSON.stringify(stats)]);
     await audit(c, { ...ctx, action: 'txn_import_committed', entity: 'mf_txn_batch', entityId: id, after: stats });
