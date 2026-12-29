@@ -1326,3 +1326,60 @@ test('clients: SIP AUM % of the MF book is listed, sortable and exported', { ski
   for (const x of withSip) assert.ok(Math.abs(x.sip_pct - (100 * x.sip_aum) / x.mf_aum) < 0.06);
   for (let i = 1; i < withSip.length; i++) assert.ok(withSip[i - 1].sip_pct >= withSip[i].sip_pct);
 });
+
+test('sip bounces: daily uploads of just yesterday add up; an earlier unpaid bounce stays listed', { skip: skipReports }, async () => {
+  const XLSX = require('xlsx');
+  const [inv] = (await db.query(`SELECT id, name, ucc[1] AS ucc FROM sangam.investors
+     WHERE in_latest_feed AND array_length(ucc, 1) > 0 AND owner_user_id IS NOT NULL ORDER BY name DESC LIMIT 1`)).rows;
+  const head = ['NJ Trxn ID', 'Transaction Date', 'Trxn Type', 'Investor', 'Client Code ( UCC )', 'Scheme', 'Investment Amt', 'Trxn Status', 'Actual Status', 'Reason'];
+  const row = (id, d, scheme, ok) => [id, d, 'Purchase(SIP)', inv.name, inv.ucc, scheme, 2500, ok ? 'PROCESSED' : 'CANCELED', ok ? 'Processed' : 'Cancelled', ok ? '-' : 'BALANCE INSUFFICIENT'];
+  const load = async (rows, name) => {
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'S');
+    const up = await upload('admin', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }), name);
+    assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+    await call('admin', 'POST', `/api/sips/batches/${up.body.id}/commit`);
+    return up.body;
+  };
+  const listed = async () => (await call('admin', 'GET', '/api/sips/bounces')).rows.some((x) => x.id === inv.id);
+  const open = async () => (await db.query(`SELECT count(*)::int AS n FROM sangam.opportunities WHERE type = 'SIP_BOUNCE'
+     AND investor_id = $1 AND status IN ('open','in_progress')`, [inv.id])).rows[0].n;
+  const d1 = await load([row('95001', '20/12/2026', 'Fund X - Gr', false)], 'sip_day1.xlsx');
+  assert.ok(await listed()); assert.equal(await open(), 1);
+  // Next day's file has only that day's debits (another fund went through): the earlier bounce is still there.
+  const d2 = await load([row('95002', '21/12/2026', 'Fund Y - Gr', true)], 'sip_day2.xlsx');
+  await require('../src/jobs/tasks').sipRecoveries();
+  assert.ok(await listed(), 'still on the Bounces page'); assert.equal(await open(), 1, 'still on Today and Actions');
+  const ov = await call('admin', 'GET', '/api/sips/overview');
+  assert.ok(ov.period.from <= '2026-12-20' && ov.period.to >= '2026-12-21', 'the window spans both days');
+  await call('admin', 'POST', `/api/sips/batches/${d2.id}/revert`);
+  await call('admin', 'POST', `/api/sips/batches/${d1.id}/revert`);
+});
+
+test('transactions: one NJ file with both sheets; RED and SWO are told apart into SWP, STP out, switches and redemptions', { skip }, async () => {
+  const [a] = (await call('manoj', 'GET', '/api/investors?pageSize=1')).rows;
+  await db.query('UPDATE sangam.investors SET swp_count = 1, swp_amount = 5000 WHERE id = $1', [a.id]);
+  const sheet = (side, head, rows) => XLSX.utils.aoa_to_sheet([['Processed Transaction Detail Report ( 01-10-2026 To 31-10-2026 ) | Trxn Date Wise'], [], [side], head,
+    ...rows.map((r, i) => [i + 1, 'NE', 'X', a.name, a.name, r[0], r[1], 'F9', r[2], 'INF9', 10, r[3] / 10, r[3], r[1]])]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet('IPO,PIP,SIP,TIN,STP,Dividend Reinvest & Switch In',
+    ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', 'Purchase Date', 'Folio No/Demat A/C', 'Scheme', 'ISIN', 'NAV(₹)', 'Purchase units', 'Inv. Amount(₹)', 'Post Date'],
+    [['SWI (STP)', '06-10-2026', 'Equity Fund', 2000], ['SWI', '09-10-2026', 'Other Fund', 30000]]), 'Purchase Report 1');
+  XLSX.utils.book_append_sheet(wb, sheet('Redemption & Switch Out',
+    ['Sr. No.', 'Trxn Mode', 'Partner/Employee', 'Group', 'Investor', 'Type', 'Redemption Date', 'Folio No/Demat A/C', 'Scheme', 'ISIN', 'NAV(₹)', 'No. of Units', 'Amount(₹)', 'Post Date'],
+    [['SWO', '05-10-2026', 'Liquid Fund', 2000], ['SWO', '09-10-2026', 'Debt Fund', 30010], ['RED', '07-10-2026', 'Hybrid Fund', 4980], ['RED', '20-10-2026', 'Hybrid Fund', 200000]]), 'Redemption Report');
+  const up = await upload('admin', XLSX.write(wb, { type: 'buffer', bookType: 'xls' }), 'Processed_Transaction_Detail_Report_both.xls');
+  assert.equal(up.status, 201, JSON.stringify(up.body).slice(0, 300));
+  assert.equal(up.body.summary.side, 'both'); assert.equal(up.body.summary.rows, 6);
+  const c = await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/commit`);
+  assert.equal(c.inserted, 6);
+  const k = Object.fromEntries((await call('admin', 'GET', '/api/transactions/summary?from=2026-10-01&to=2026-10-31')).kinds.map((x) => [x.kind, x]));
+  assert.equal(k.stp_out?.amount, 2000, 'the SWO before an STP-in of the same amount is the STP out-leg');
+  assert.equal(k.switch_out?.amount, 30010, 'a switch is a switch');
+  assert.equal(k.swp?.amount, 4980, 'a small redemption by a client with a live SWP is an SWP instalment');
+  assert.equal(k.redemption?.amount, 200000, 'a big one is a redemption');
+  // Loading the same file again is allowed and adds nothing.
+  const again = await upload('admin', XLSX.write(wb, { type: 'buffer', bookType: 'xls' }), 'again.xls');
+  assert.equal(again.status, 201); assert.equal(again.body.summary.alreadyLoaded, 6);
+  await call('admin', 'POST', `/api/transactions/batches/${again.body.id}/discard`);
+  await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/revert`);
+});

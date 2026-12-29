@@ -117,5 +117,5 @@ test('transaction report: both halves of NJ Processed Transaction Detail parse; 
 
   assert.equal(kindOf('RED (SWP)'), 'swp'); assert.equal(kindOf('TIN (STP)'), 'stp_in'); assert.equal(kindOf('SWO'), 'switch_out');
   assert.equal(kindOf('Div R'), 'div_reinvest'); assert.equal(kindOf('PIP'), 'lumpsum'); assert.equal(kindOf('IPO'), 'nfo');
-  assert.match(txns.parse(book('x', ['Sr. No.', 'Investor', 'Type'], [[1, 'A', 'PIP']])).errors.join(), /Missing column/);
+  assert.match(txns.parse(book('x', ['Sr. No.', 'Investor', 'Type'], [[1, 'A', 'PIP']])).errors.join(), /missing column/i);
 });
