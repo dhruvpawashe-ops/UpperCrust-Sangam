@@ -26,7 +26,8 @@ export default function TxnPreview({ batch, onDone }) {
     try {
       if (what === 'commit') {
         const r = await api.post(`/api/transactions/batches/${batch.id}/commit`);
-        toast.success(`Loaded ${num(r.inserted)} transactions${r.skipped ? ` · ${num(r.skipped)} were already in` : ''}`, { duration: 6000 });
+        const found = [r.swp && `${num(r.swp)} SWP`, r.stpOut && `${num(r.stpOut)} STP out`].filter(Boolean).join(', ');
+        toast.success(`Loaded ${num(r.inserted)} transactions${r.skipped ? ` · ${num(r.skipped)} were already in` : ''}${found ? ` · found ${found}` : ''}`, { duration: 7000 });
       } else { await api.post(`/api/transactions/batches/${batch.id}/discard`); toast.success('Discarded'); }
       onDone();
     } catch (e) { toast.error(e.message); } finally { setBusy(false); }
