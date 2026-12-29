@@ -3,6 +3,8 @@
 const router = require('express').Router();
 const svc = require('./service');
 const importer = require('./importer');
+const { insights } = require('./insights');
+const deep = require('./deep');
 const exports_ = require('../exports/service');
 const { requirePerm } = require('../../middleware/rbac');
 const { parse, z, uuid, dateStr } = require('../../lib/validate');
@@ -17,6 +19,14 @@ const filters = z.object({
 const see = requirePerm('investors.read');
 
 router.get('/summary', see, ah(async (req, res) => res.json(await svc.summary(req.user, parse(filters, req.query)))));
+router.get('/insights', see, ah(async (req, res) => res.json(await insights(req.user, parse(filters, req.query)))));
+// Deeper analysis, one part per tab, so each tab asks only for what it shows.
+const PARTS = { trends: deep.trends, funds: deep.funds, cohorts: deep.cohorts, behaviour: deep.behaviour };
+router.get('/deep/:part', see, ah(async (req, res) => {
+  const fn = PARTS[req.params.part];
+  if (!fn) return res.status(404).json({ error: 'Unknown analysis' });
+  return res.json(await fn(req.user, parse(filters, req.query)));
+}));
 router.get('/', see, ah(async (req, res) => res.json(await svc.list(req.user, parse(filters, req.query)))));
 router.get('/export.xlsx', see, ah(async (req, res) => {
   const data = await svc.exportRows(req.user, parse(filters, req.query));

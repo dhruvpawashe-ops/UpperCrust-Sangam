@@ -96,4 +96,4 @@ async function exportRows(user, f) {
   };
 }
 
-module.exports = { summary, list, exportRows };
+module.exports = { summary, list, exportRows, where, coverage, FROM };
