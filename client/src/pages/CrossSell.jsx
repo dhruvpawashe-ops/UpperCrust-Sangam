@@ -6,6 +6,7 @@ import DataTable, { Pager } from '../components/ui/DataTable';
 import { ChartCard, BarChart, GOLD, MUTED } from '../components/ui/Charts';
 import { Seg, Select, Tier } from '../components/ui/bits';
 import { useNavigate } from 'react-router-dom';
+import CrossSellBands from '../components/analysis/CrossSellBands';
 import toast from 'react-hot-toast';
 import { api, download } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -50,6 +51,7 @@ export default function CrossSell() {
               datasets={[{ label: 'Interested', data: s.products.map((x) => x.interested), backgroundColor: GOLD }, { label: 'Not interested yet', data: s.products.map((x) => x.missing - x.interested), backgroundColor: MUTED }]} />
           </ChartCard>
         </div>
+        <CrossSellBands />
         <div className="tiles">{s.products.map((x) => (
           <button key={x.code} className={`tile${x.code === product ? ' on' : ''}`} onClick={() => set({ product: x.code })}>
             <div className="n">{x.name}</div><div className="big">{x.penetration === null ? '—' : pct(x.penetration, 0)}</div>

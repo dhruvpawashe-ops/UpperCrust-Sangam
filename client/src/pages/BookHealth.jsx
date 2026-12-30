@@ -13,6 +13,8 @@ import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 import { fc, fdate, num, pct } from '../lib/formatters';
+import Segments from '../components/analysis/Segments';
+import IdleMoney from '../components/analysis/IdleMoney';
 
 const crf = (v) => `₹${(Number(v) / 1e7).toFixed(2)} Cr`;
 const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
@@ -145,7 +147,7 @@ function Scores({ d }) {
   </>);
 }
 
-const TABS = [['score', 'Health score', Scores], ['growth', 'Growth & churn', Growth], ['concentration', 'Concentration', Concentration], ['pms', 'PMS reach', Pms], ['vintage', 'Client age', Vintage], ['health', 'Data health', Health]];
+const TABS = [['score', 'Health score', Scores], ['growth', 'Growth & churn', Growth], ['concentration', 'Concentration', Concentration], ['pms', 'PMS reach', Pms], ['vintage', 'Client age', Vintage], ['segments', 'Segments', Segments], ['idle', 'Idle money', IdleMoney], ['health', 'Data health', Health]];
 
 export default function BookHealth() {
   const [f, set] = useFilters({ view: 'score' });

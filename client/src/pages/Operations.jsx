@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { label, num } from '../lib/formatters';
 import { C } from '../lib/theme';
+import OpsDeep from '../components/analysis/OpsDeep';
 
 export default function Operations() {
   const nav = useNavigate();
@@ -46,6 +47,7 @@ export default function Operations() {
           cols={[{ key: 'full_name', label: 'Name' }, { key: 'active', label: 'Active', align: 'r' }, { key: 'overdue', label: 'Overdue', align: 'r', render: (r) => <span className={r.overdue ? 'neg' : ''}>{r.overdue}</span> },
             { key: 'resolved_30d', label: 'Resolved 30d', align: 'r' }, { key: 'breached_30d', label: 'Breached 30d', align: 'r', render: (r) => <span className={r.breached_30d ? 'neg' : 'pos'}>{r.breached_30d}</span> }]} />
       </div>
+      <OpsDeep />
     </AppShell>
   );
 }

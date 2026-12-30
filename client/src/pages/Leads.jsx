@@ -10,6 +10,7 @@ import { Modal } from '../components/ui/Overlay';
 import LeadModal from '../components/domain/LeadModal';
 import LogActivity from '../components/domain/LogActivity';
 import InvestorPicker from '../components/domain/InvestorPicker';
+import LeadInsights from '../components/analysis/LeadInsights';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
@@ -93,6 +94,7 @@ export default function Leads() {
                 </div>))}
             </div>))}
         </div>
+        <LeadInsights onOpen={(l) => { const full = rows.find((x) => x.id === l.id); if (full) setModal({ k: 'edit', lead: full }); }} />
       </>)}
       {modal?.k === 'edit' && <LeadModal lead={modal.lead} onClose={() => setModal(null)} onSaved={reload} />}
       {modal?.k === 'stage' && <StageChange lead={modal.lead} stage={modal.stage} onClose={() => setModal(null)} onSaved={reload} />}
