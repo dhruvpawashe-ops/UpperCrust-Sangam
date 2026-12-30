@@ -12,6 +12,7 @@ router.use(requirePerm('sales.work'));
 const scope = z.object({ ownerId: uuid.optional(), tier: z.enum(['platinum', 'gold', 'silver', 'bronze']).optional() });
 const listQ = scope.extend({ product: z.string().max(40), status: z.enum(['missing', 'interested', 'unknown', 'holds']).default('missing') });
 
+router.get('/bands', ah(async (req, res) => res.json(await require('./bands').bands(req.user))));
 router.get('/summary', ah(async (req, res) => res.json(await svc.summary(req.user, parse(scope, req.query)))));
 
 router.get('/', ah(async (req, res) => {
