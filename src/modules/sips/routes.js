@@ -17,6 +17,7 @@ router.get('/calendar', see, ah(async (req, res) => {
   const d = parse(q.extend({ days: z.coerce.number().int().min(1).max(31).optional() }), req.query);
   res.json(await svc.calendar(req.user, d));
 }));
+router.get('/analysis', see, ah(async (req, res) => res.json(await require('./analysis').analysis(req.user, parse(q, req.query)))));
 router.get('/by-rm', requirePerm('analytics.team'), ah(async (req, res) => res.json(await svc.byRm(req.user, parse(q, req.query)))));
 router.get('/investor/:id', requirePerm('investors.read'), ah(async (req, res) => res.json(await svc.forInvestor(req.user, parse(uuid, req.params.id)))));
 
