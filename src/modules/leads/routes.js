@@ -19,6 +19,7 @@ const fields = {
   nextFollowupAt: isoDateTime.nullable(), notes: text(3000).nullable(), ownerId: optUuid,
 };
 
+router.get('/analysis', ah(async (req, res) => res.json(await require('./analysis').analysis(req.user))));
 router.get('/', ah(async (req, res) => {
   res.json(await svc.list(req.user, parse(z.object({ stage: z.enum(STAGES).optional(), ownerId: uuid.optional() }), req.query)));
 }));
