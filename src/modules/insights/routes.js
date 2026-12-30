@@ -35,6 +35,7 @@ router.get('/score', requirePerm('sales.work', 'analytics.team'), ah(async (req,
   res.json((await scores([id]))[id] || null);
 }));
 
+router.get('/segments', requirePerm('sales.work', 'analytics.team'), ah(async (req, res) => res.json(await require('./segments').segments(req.user, parse(who, req.query)))));
 router.get('/firm', requirePerm('analytics.team'), ah(async (req, res) => res.json(await firm())));
 
 module.exports = router;
