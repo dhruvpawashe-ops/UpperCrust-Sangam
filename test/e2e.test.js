@@ -1455,3 +1455,31 @@ test('transactions insights: money-in sources, new / running / stepped-up / stop
   await call('admin', 'POST', `/api/transactions/batches/${up2.body.id}/revert`);
   await call('admin', 'POST', `/api/transactions/batches/${up.body.id}/revert`);
 });
+
+test('deeper analytics: SIP analysis, segments, momentum, ops, leads and cross-sell by size', { skip }, async () => {
+  const sa = await call('admin', 'GET', '/api/sips/analysis');
+  assert.ok('totals' in sa && Array.isArray(sa.months) && Array.isArray(sa.repeat) && sa.sizes.length === 6);
+  if (sa.span) {
+    assert.equal(sa.months.reduce((s, m) => s + m.total, 0), sa.totals.total);
+    for (const r of sa.repeat) assert.ok(r.bounces >= 2);
+  }
+  // An RM sees only their own book.
+  const mine = await call('manoj', 'GET', '/api/sips/analysis');
+  assert.ok(mine.totals.total <= sa.totals.total);
+  assert.ok(mine.rms.every((r) => r.id === users.manoj.id));
+  const sg = await call('admin', 'GET', '/api/insights/segments');
+  assert.equal(sg.bands.length, 6); assert.equal(sg.contact.length, 5);
+  const { rows: [b] } = await db.query(`SELECT count(*)::int AS n FROM sangam.investors WHERE in_latest_feed AND total_aum > 0`);
+  assert.equal(sg.bands.reduce((s, r) => s + r.n, 0), b.n, 'every client sits in exactly one size band');
+  for (const r of sg.dormant.rows) assert.ok(r.aum >= sg.dormant.minAum);
+  const mo = await call('admin', 'GET', '/api/analytics/momentum');
+  assert.ok(Array.isArray(mo.reports) && Array.isArray(mo.rms));
+  assert.equal((await call('manoj', 'GET', '/api/analytics/momentum', undefined, { raw: true })).status, 403);
+  const od = await call('admin', 'GET', '/api/analytics/ops-deep');
+  assert.equal(od.weeks.length, 12);
+  const la = await call('manoj', 'GET', '/api/leads/analysis');
+  assert.ok(Array.isArray(la.sources) && Array.isArray(la.stuck));
+  const xs = await call('admin', 'GET', '/api/crosssell/bands');
+  assert.equal(xs.bands.length, 4);
+  for (const c of xs.cells) assert.ok(c.holds <= c.profiled);
+});
